@@ -1,7 +1,7 @@
 import { Nullable } from "../types.js";
 import { GraphItem } from "./graph.graphItem.js";
 import { Child, isChildRelation } from "./graph.olink.js";
-import { cloneable, ICartesian3, INode, IOlink } from "./graph.interfaces.js";
+import { cloneable, ICartesian3, IFrameVersions, INode, IOlink, IQuaternion } from "./graph.interfaces.js";
 
 /** Predicate for the `onsc` / `opsc` filter: a structural `Child` relation link
  *  (the generic parent/child hierarchy). Module-level so the closure is shared,
@@ -12,14 +12,20 @@ import { cloneable, ICartesian3, INode, IOlink } from "./graph.interfaces.js";
  *  in every other respect. See `isChildRelation`. */
 const isChildLink = (link: IOlink): boolean => isChildRelation(link);
 
-export class GraphNode<B = unknown> extends GraphItem<B> implements INode<B> {
+export class GraphNode<B = unknown> extends GraphItem<B> implements INode<B>, IFrameVersions {
     protected _onsc: IOlink[];
     protected _opsc: IOlink[];
 
-    // Backing field named to avoid colliding with subclass editables that
-    // already use `_position`. `@cloneable` lives on the public getter below
-    // so the serialized key stays "position" (save-file compatible).
+    // Backing fields named to avoid colliding with subclass editables that
+    // already use `_position` / `_rotation`. `@cloneable` lives on the public
+    // getters below so the serialized keys stay "position" / "orientation" /
+    // "scale" (save-file compatible).
     private _positionValue?: ICartesian3;
+    private _orientationValue?: IQuaternion;
+    private _scaleValue?: ICartesian3;
+
+    private _poseVersion = 0;
+    private _frameVersion = 0;
 
     /** Lazy cache of the parent, DERIVED from the incoming `Child` relation
      *  (`opsc` filtered to `Child` -> its `oini`). Three states: `undefined` =
@@ -41,8 +47,91 @@ export class GraphNode<B = unknown> extends GraphItem<B> implements INode<B> {
     public set position(v: ICartesian3 | undefined) {
         this.setField("position", this._positionValue, v, (n) => {
             this._positionValue = n;
+            this._poseChanged();
         });
     }
+
+    /**
+     * Local rotation, a unit quaternion as plain data. `undefined` = no
+     * rotation. Stored, cloned and serialized; never read by this package.
+     */
+    @cloneable
+    public get orientation(): IQuaternion | undefined {
+        return this._orientationValue;
+    }
+
+    public set orientation(v: IQuaternion | undefined) {
+        this.setField("orientation", this._orientationValue, v, (n) => {
+            this._orientationValue = n;
+            this._poseChanged();
+        });
+    }
+
+    /**
+     * Local scale along each axis, as plain data. `undefined` = unit scale.
+     * Stored, cloned and serialized; never read by this package.
+     */
+    @cloneable
+    public get scale(): ICartesian3 | undefined {
+        return this._scaleValue;
+    }
+
+    public set scale(v: ICartesian3 | undefined) {
+        this.setField("scale", this._scaleValue, v, (n) => {
+            this._scaleValue = n;
+            this._poseChanged();
+        });
+    }
+
+    public get poseVersion(): number {
+        return this._poseVersion;
+    }
+
+    public get frameVersion(): number {
+        return this._frameVersion;
+    }
+
+    public touchPose(): void {
+        this._poseChanged();
+    }
+
+    /**
+     * A stored pose is written into the existing position, orientation or
+     * scale object when there is one, without going through a setter: the
+     * counters are bumped here instead.
+     */
+    public override deserialize(blob: unknown): void {
+        super.deserialize(blob);
+        if (blob && typeof blob === "object" && ("position" in blob || "orientation" in blob || "scale" in blob)) {
+            this._poseChanged();
+        }
+    }
+
+    private _poseChanged(): void {
+        this._poseVersion++;
+        this._frameChanged();
+    }
+
+    /**
+     * The frame of this node in the world may have changed: its own pose, its
+     * parent relation, or an ancestor's frame. Pushed down the `Child`
+     * relation, so every descendant learns of it.
+     */
+    private _frameChanged(): void {
+        this._frameVersion++;
+        this.onFrameChanged();
+        for (const link of this._onsc) {
+            if (isChildRelation(link) && link.ofin instanceof GraphNode) {
+                link.ofin._frameChanged();
+            }
+        }
+    }
+
+    /**
+     * Called after `frameVersion` grew. Does nothing here: a subclass that
+     * holds state derived from its frame drops it in an override.
+     */
+    protected onFrameChanged(): void {}
 
     /** Parent in the generic `Child` hierarchy: the `oini` of the incoming
      *  `Child` link on this node's `opsc`. Lazily computed + cached; the cache
@@ -82,6 +171,7 @@ export class GraphNode<B = unknown> extends GraphItem<B> implements INode<B> {
      *  node changes. */
     private _invalidateParentRelation(): void {
         this._parentCache = undefined;
+        this._frameChanged(); // parent frame changed -> this frame + descendants
     }
 
     /** This node's children via the generic `Child` relation: the `ofin` of each

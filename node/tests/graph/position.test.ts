@@ -1,8 +1,8 @@
 /**
- * The spatial contract of this package: a graph node may carry ONE optional
- * position, an `ICartesian3` as plain data. No matrix, no orientation, no
- * transform cache: a geometry package computes those from the position and
- * from the `Child` relation.
+ * The position of a graph node: one optional `ICartesian3`, as plain data.
+ * No matrix and no transform cache here: a geometry package computes those
+ * from the pose and from the `Child` relation. Orientation, scale and the
+ * version counters are covered by pose.test.ts.
  */
 import { pose, quaternion } from "@spacexr/geometry";
 import type { ICartesian3 as GeometryCartesian3, IPosed } from "@spacexr/geometry";
@@ -26,7 +26,7 @@ describe("optional ICartesian3 position", () => {
         expect(node.position).toBeUndefined();
         expect(hasPosition(node)).toBe(false);
         expect(isNode(node)).toBe(true);
-        expect(node.serialize()).toEqual({ type: undefined, position: undefined });
+        expect(node.serialize()).toEqual({ type: undefined, position: undefined, orientation: undefined, scale: undefined });
         expect(JSON.parse(JSON.stringify(node.serialize()))).toEqual({});
     });
 
@@ -160,11 +160,9 @@ describe("@spacexr/geometry on graph nodes", () => {
         expect(pose.worldDistance(root, tip)).toBe(10);
     });
 
-    test("orientation stays outside the graph: a subclass may add it for geometry to use", () => {
-        class Turned extends GraphNode {
-            public orientation = quaternion.fromAxisAngleRadians({ x: 0, y: 0, z: 1 }, Math.PI / 2);
-        }
-        const base = new Turned(null, null, { x: 10, y: 0, z: 0 });
+    test("orientation is data on the node, and geometry does the arithmetic", () => {
+        const base = new GraphNode(null, null, { x: 10, y: 0, z: 0 });
+        base.orientation = quaternion.fromAxisAngleRadians({ x: 0, y: 0, z: 1 }, Math.PI / 2);
         const child = new GraphNode(null, null, { x: 1, y: 0, z: 0 });
         child.parent = base;
 

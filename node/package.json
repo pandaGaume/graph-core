@@ -1,6 +1,6 @@
 {
     "name": "@cyanmycelium/graph-core",
-    "version": "0.1.0",
+    "version": "0.2.0",
     "description": "Graph model and execution runtime: nodes, links, channels, sessions, scheduling and sub-graph materialization.",
     "type": "module",
     "license": "Apache-2.0",
@@ -32,19 +32,36 @@
         "README.md",
         "CHANGELOG.md"
     ],
-    "main": "./dist/index.js",
+    "main": "./dist/index.cjs",
     "module": "./dist/index.js",
     "types": "./dist/index.d.ts",
+    "typesVersions": {
+        "*": {
+            "graph": [
+                "./dist/graph.d.ts"
+            ]
+        }
+    },
     "exports": {
         ".": {
-            "types": "./dist/index.d.ts",
-            "import": "./dist/index.js",
-            "default": "./dist/index.js"
+            "import": {
+                "types": "./dist/index.d.ts",
+                "default": "./dist/index.js"
+            },
+            "require": {
+                "types": "./dist/index.d.cts",
+                "default": "./dist/index.cjs"
+            }
         },
         "./graph": {
-            "types": "./dist/graph.d.ts",
-            "import": "./dist/graph.js",
-            "default": "./dist/graph.js"
+            "import": {
+                "types": "./dist/graph.d.ts",
+                "default": "./dist/graph.js"
+            },
+            "require": {
+                "types": "./dist/graph.d.cts",
+                "default": "./dist/graph.cjs"
+            }
         },
         "./package.json": "./package.json"
     },
@@ -52,7 +69,7 @@
         "access": "public"
     },
     "scripts": {
-        "build": "tsup",
+        "build": "npm run clean && tsup",
         "clean": "rimraf dist coverage",
         "typecheck": "tsc -p tsconfig.json --noEmit",
         "test": "vitest run --coverage.enabled=false",

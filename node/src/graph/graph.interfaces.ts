@@ -1,6 +1,6 @@
 import "reflect-metadata";
 import { isCartesian3 } from "@spacexr/geometry/cartesian3";
-import type { ICartesian3 } from "@spacexr/geometry";
+import type { ICartesian3, IQuaternion } from "@spacexr/geometry";
 import { IDisposable, Nullable } from "../types.js";
 
 export type { IDisposable };
@@ -109,23 +109,73 @@ export function supportsEnabling(target: object): boolean {
 export interface IGraphItem<B = unknown> extends IDisposable, ICloneable, ITaggable, IIDentifiable, IHasBag<B>, ITyped {}
 
 /**
- * `ICartesian3` and its guard are those of `@spacexr/geometry`, re-exported so
- * that a consumer of the graph needs no second import to type a position.
- * This package does no arithmetic on a position: it stores it.
+ * `ICartesian3`, `IQuaternion` and the guard are those of `@spacexr/geometry`,
+ * re-exported so that a consumer of the graph needs no second import to type
+ * a pose. This package does no arithmetic on a pose: it stores it.
  */
-export type { ICartesian3 };
+export type { ICartesian3, IQuaternion };
 export { isCartesian3 };
 
 /**
- * The whole spatial contract of a graph item: one optional position.
- *
- * Orientation, scale, matrices and the transform tree are NOT here. A
- * geometry package reads `position` (and the `Child` relation, for a
- * hierarchy) and computes them outside the graph. `undefined` = the item
- * has no place in space, which is the case of most nodes.
+ * The place of a graph item in space: one optional position. `undefined` =
+ * the item has no place in space, which is the case of most nodes.
  */
 export interface IHasPosition {
     position?: ICartesian3 | undefined;
+}
+
+/**
+ * The optional local pose of a graph item, as plain data: position,
+ * orientation and scale, each one optional. It is the `IPose` of
+ * `@spacexr/geometry`, so a node goes to its `pose` functions as it is.
+ *
+ * Matrices and the transform tree are NOT here. A geometry layer reads the
+ * three fields (and the `Child` relation, for a hierarchy) and computes them
+ * outside the graph; `IFrameVersions` tells it when to compute them again.
+ */
+export interface IHasPose extends IHasPosition {
+    /** Local rotation, a unit quaternion. `undefined` = no rotation. */
+    orientation?: IQuaternion | undefined;
+    /** Local scale along each axis. `undefined` = unit scale. */
+    scale?: ICartesian3 | undefined;
+}
+
+/**
+ * The extension point for whatever derives state from a pose (a matrix
+ * cache, a spatial index, a renderer): two counters, compared with the value
+ * remembered at the last computation. Nothing is called back and nothing is
+ * allocated.
+ */
+export interface IFrameVersions {
+    /**
+     * Grows each time the item's OWN pose changes: `position`, `orientation`
+     * or `scale` reassigned, deserialized, or `touchPose()` called. What is
+     * computed from the local pose alone is stale when this value moved.
+     */
+    readonly poseVersion: number;
+    /**
+     * Grows each time the item's frame in the world may have changed: its own
+     * pose, its parent relation, or the frame of any ancestor. What is
+     * computed along the parent chain is stale when this value moved.
+     */
+    readonly frameVersion: number;
+    /**
+     * Declares a change the item cannot see: a position, an orientation or a
+     * scale mutated in place. Bumps both counters, and `frameVersion` on
+     * every descendant.
+     */
+    touchPose(): void;
+}
+
+/**
+ * Type guard for IFrameVersions.
+ */
+export function hasFrameVersions(obj: unknown): obj is IFrameVersions {
+    if (typeof obj !== "object" || obj === null) {
+        return false;
+    }
+    const candidate = obj as Partial<IFrameVersions>;
+    return typeof candidate.poseVersion === "number" && typeof candidate.frameVersion === "number" && typeof candidate.touchPose === "function";
 }
 
 /**
@@ -136,10 +186,10 @@ export function hasPosition(obj: unknown): obj is IHasPosition & { position: ICa
 }
 
 /**
- * A graph node. Extends `IHasPosition`: the position is optional, so a
- * non-spatial node pays nothing.
+ * A graph node. Extends `IHasPose`: every field of the pose is optional, so
+ * a non-spatial node carries nothing.
  */
-export interface INode<B = unknown> extends IGraphItem<B>, IHasPosition {
+export interface INode<B = unknown> extends IGraphItem<B>, IHasPose {
     onsc<L extends IOlink>(filter?: (link: IOlink) => boolean): Array<L>;
     opsc<L extends IOlink>(filter?: (link: IOlink) => boolean): Array<L>;
     add<L extends IOlink>(...links: Array<L>): void;

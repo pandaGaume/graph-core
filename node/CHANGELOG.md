@@ -6,6 +6,20 @@ The format is based on Keep a Changelog and this project follows Semantic Versio
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-04
+
+### Added
+
+- Pose as plain data: `orientation` (`IQuaternion`) and `scale` (`ICartesian3`) on a node, next to `position`, typed by `@spacexr/geometry`. `IHasPose`, and `INode` now extends it. Cloned and serialized under their own keys.
+- The extension point for a geometry layer: `IFrameVersions` (`poseVersion`, `frameVersion`, `touchPose()`), implemented by `GraphNode`, the guard `hasFrameVersions`, and the protected hook `GraphNode.onFrameChanged()`. A change of pose or of parent reaches the frame version of every descendant.
+- A CommonJS build next to the ES modules, with the same two entry points, for consumers that cannot load ES modules (jest in CommonJS mode).
+- `typesVersions`, so that `@cyanmycelium/graph-core/graph` resolves under the TypeScript `node` module resolution.
+
+### Changed
+
+- `serialize()` of a node lists `orientation` and `scale` (undefined when unset, so absent from the JSON).
+- `ISession` is documented as open to declaration merging for the per-session state of a host.
+
 ## [0.1.0] - 2026-12-04
 
 ### Added
