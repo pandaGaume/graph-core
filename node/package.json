@@ -1,0 +1,74 @@
+{
+    "name": "@cyanmycelium/graph-core",
+    "version": "0.1.0",
+    "description": "Graph model and execution runtime: nodes, links, channels, sessions, scheduling and sub-graph materialization.",
+    "type": "module",
+    "license": "Apache-2.0",
+    "author": "Guillaume Pelletier (CyanMycelium)",
+    "repository": {
+        "type": "git",
+        "url": "git+https://github.com/pandaGaume/graph-core.git",
+        "directory": "node"
+    },
+    "homepage": "https://github.com/pandaGaume/graph-core#readme",
+    "bugs": {
+        "url": "https://github.com/pandaGaume/graph-core/issues"
+    },
+    "keywords": [
+        "graph",
+        "dataflow",
+        "runtime",
+        "scheduler",
+        "nodes",
+        "cyanmycelium"
+    ],
+    "engines": {
+        "node": ">=20.11.0"
+    },
+    "files": [
+        "dist",
+        "src",
+        "LICENSE",
+        "README.md",
+        "CHANGELOG.md"
+    ],
+    "main": "./dist/index.js",
+    "module": "./dist/index.js",
+    "types": "./dist/index.d.ts",
+    "exports": {
+        ".": {
+            "types": "./dist/index.d.ts",
+            "import": "./dist/index.js",
+            "default": "./dist/index.js"
+        },
+        "./graph": {
+            "types": "./dist/graph.d.ts",
+            "import": "./dist/graph.js",
+            "default": "./dist/graph.js"
+        },
+        "./package.json": "./package.json"
+    },
+    "publishConfig": {
+        "access": "public"
+    },
+    "scripts": {
+        "build": "tsup",
+        "clean": "rimraf dist coverage",
+        "typecheck": "tsc -p tsconfig.json --noEmit",
+        "test": "vitest run --coverage.enabled=false",
+        "test:watch": "vitest",
+        "check": "npm run typecheck && npm run test && npm run build",
+        "prepublishOnly": "npm run check"
+    },
+    "dependencies": {
+        "@spacexr/geometry": "^0.1.0",
+        "reflect-metadata": "^0.2.2"
+    },
+    "devDependencies": {
+        "@types/node": "^20.11.0",
+        "rimraf": "~6.0.1",
+        "tsup": "^8.5.1",
+        "typescript": "^5.4.0",
+        "vitest": "4.1.11"
+    }
+}
