@@ -6,6 +6,16 @@ The format is based on Keep a Changelog and this project follows Semantic Versio
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-09
+
+### Added
+
+- `graph.metadata.ts` gathers everything about metadata: `IMetadata`, `IMcpGrammar`, `IHasMetadata` and `hasMetadata` move there from `graph.interfaces.ts` (same exports, no change for a consumer), next to new helpers:
+  - `grammarFor(metadata, locale)`: the documented lookup (exact code, then language without the region, then `grammar`), never merged.
+  - `checkMetadata(value)`: the problems of a value, one message each, `[]` when valid.
+  - `updateMetadata(current, patch)` and `MetadataPatch`: partial change, a field given replaces it as a whole, `null` removes it.
+  - `METADATA_FIELDS`, `MCP_GRAMMAR_FIELDS`, `METADATA_JSON_SCHEMA`, `MCP_GRAMMAR_JSON_SCHEMA`.
+
 ## [0.3.0] - 2026-12-09
 
 ### Added

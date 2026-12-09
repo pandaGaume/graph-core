@@ -1,4 +1,5 @@
 export * from "./graph.interfaces.js";
+export * from "./graph.metadata.js";
 export * from "./graph.interfaces.builder.js";
 export * from "./graph.graphItem.js";
 export * from "./graph.node.js";

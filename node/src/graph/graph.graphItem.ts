@@ -1,6 +1,7 @@
 import { PropertyChangedEventArgs } from "../events/events.args.js";
 import { Observable } from "../events/events.observable.js";
-import { cloneable, CloneMetadataKey, IGraphItem, IMetadata, IsCloneable, ITaggable } from "./graph.interfaces.js";
+import { cloneable, CloneMetadataKey, IGraphItem, IsCloneable, ITaggable } from "./graph.interfaces.js";
+import type { IMetadata } from "./graph.metadata.js";
 
 export class GraphItem<B = unknown> implements IGraphItem<B> {
     private _id?: any;

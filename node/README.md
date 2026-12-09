@@ -103,6 +103,13 @@ export interface IMetadata {
 - Most documents need `grammar` only. A translation in `grammars` replaces `grammar` as a whole for its locale; lookup is the exact code, then the language without the region, then `grammar`.
 - `metadata` is serialized, cloned and restored as a whole and as a deep copy: loading never merges a stored value into the live one, and a snapshot never shares objects with the item. A document without the key leaves the item's metadata as it is.
 
+Everything about metadata is in `src/graph/graph.metadata.ts`, so every client reads, refuses and changes it the same way:
+
+- `grammarFor(metadata, locale)`: the grammar for a locale, by the lookup above, never merged.
+- `checkMetadata(value)`: one message per problem, `[]` when valid. `name` has no whitespace; a grammar holds only `description` and `instructions`, as text. `deserialize()` does not call it: a client checks what it is given before writing it.
+- `updateMetadata(current, patch)`: a field given replaces that field as a whole, `null` removes it, absent fields are kept; `undefined` when nothing is left. No object is shared with the arguments.
+- `METADATA_JSON_SCHEMA` and `MCP_GRAMMAR_JSON_SCHEMA`: the JSON Schema of the two interfaces, for MCP tool schemas.
+
 ## Session state of a host
 
 `ISession` is an interface, and it is open: a host that binds state to a session (a scene, a clock, a logger) declares the field by declaration merging, and writes it on the session object. The runtime never reads it, and every session qualifies, including the inner session this package creates for a nested graph.
