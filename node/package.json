@@ -1,6 +1,6 @@
 {
     "name": "@cyanmycelium/graph-core",
-    "version": "0.2.0",
+    "version": "0.3.0",
     "description": "Graph model and execution runtime: nodes, links, channels, sessions, scheduling and sub-graph materialization.",
     "type": "module",
     "license": "Apache-2.0",

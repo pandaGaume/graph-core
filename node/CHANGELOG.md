@@ -6,6 +6,18 @@ The format is based on Keep a Changelog and this project follows Semantic Versio
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-09
+
+### Added
+
+- Metadata on every graph item: `IMetadata` (`name`, `displayName`, `description`, `grammar`, `grammars`, `extensions`), `IMcpGrammar` (`description`, `instructions`), `IHasMetadata`, and the guard `hasMetadata`. `IGraphItem` now extends `IHasMetadata`.
+- `GraphItem.metadata`, a reactive property: reassigning it fires `onPropertyChanged("metadata")`.
+- `grammar` holds the MCP grammar in the document's language; `grammars` holds optional translations by locale code, each replacing `grammar` as a whole for its locale.
+
+### Changed
+
+- `serialize()` writes `metadata` when set, as a deep copy; `deserialize()` replaces it as a whole when the key is present (fields are never merged), clears it on `null` or a non-object, and keeps it when the key is absent, so older documents load unchanged. `clone()` copies it deeply.
+
 ## [0.2.0] - 2026-12-04
 
 ### Added

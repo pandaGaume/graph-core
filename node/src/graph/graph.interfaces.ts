@@ -43,6 +43,57 @@ export interface IIDentifiable {
     id?: any | undefined;
 }
 
+/** Text for an MCP client: what the graph is and how to use it. */
+export interface IMcpGrammar {
+    /** What the graph does, for a client choosing among graphs. */
+    description?: string;
+    /** How to drive the graph, for a client that has chosen it. */
+    instructions?: string;
+}
+
+export interface IMetadata {
+    /** Stable identifier: no spaces, never translated. */
+    name?: string;
+    /** Human-readable label. */
+    displayName?: string;
+    /** Human-readable summary. */
+    description?: string;
+    /**
+     * The grammar in the document's language. Enough in most cases: a
+     * document with a single language needs nothing else.
+     */
+    grammar?: IMcpGrammar;
+    /**
+     * Optional translations, by locale code ("fr", "fr-CA").
+     *
+     * Lookup for a locale: the exact code, then its language without the
+     * region ("fr-CA" falls back to "fr"), then `grammar`.
+     *
+     * A translation replaces `grammar` as a whole; fields are never merged.
+     * A translation that gives only `description` has no `instructions`:
+     * they are not taken from `grammar`, so a client never gets a grammar
+     * written half in one language and half in another.
+     */
+    grammars?: Record<string, IMcpGrammar>;
+    /** Free additions, under prefixed keys. */
+    extensions?: Record<string, unknown>;
+}
+
+export interface IHasMetadata {
+    metadata?: IMetadata;
+}
+
+export function hasMetadata(obj: unknown): obj is IHasMetadata & { metadata: IMetadata } {
+    if (typeof obj !== "object" || obj === null) {
+        return false;
+    }
+
+    const candidate = obj as Partial<IHasMetadata>;
+
+    return typeof candidate.metadata === "object"
+        && candidate.metadata !== null;
+}
+
 /**
  * Ontology type tag on a graph item. A CONTROLLED semantic / ontology
  * category drawn from the core `ONTOLOGY` registry (see graph.ontology.ts),
@@ -106,7 +157,7 @@ export function supportsEnabling(target: object): boolean {
     return (target as Partial<IEnabled>).supportsEnabling !== false;
 }
 
-export interface IGraphItem<B = unknown> extends IDisposable, ICloneable, ITaggable, IIDentifiable, IHasBag<B>, ITyped {}
+export interface IGraphItem<B = unknown> extends IDisposable, ICloneable, ITaggable, IIDentifiable, IHasBag<B>, ITyped, IHasMetadata {}
 
 /**
  * `ICartesian3`, `IQuaternion` and the guard are those of `@spacexr/geometry`,

@@ -1,12 +1,13 @@
 import { PropertyChangedEventArgs } from "../events/events.args.js";
 import { Observable } from "../events/events.observable.js";
-import { cloneable, CloneMetadataKey, IGraphItem, IsCloneable, ITaggable } from "./graph.interfaces.js";
+import { cloneable, CloneMetadataKey, IGraphItem, IMetadata, IsCloneable, ITaggable } from "./graph.interfaces.js";
 
 export class GraphItem<B = unknown> implements IGraphItem<B> {
     private _id?: any;
     private _tag?: string;
     private _typeValue?: string;
     private _bag?: B;
+    private _metadata?: IMetadata;
     private _onPropertyChanged?: Observable<PropertyChangedEventArgs<unknown, unknown>>;
 
     public get onPropertyChanged(): Observable<PropertyChangedEventArgs<unknown, unknown>> {
@@ -18,6 +19,16 @@ export class GraphItem<B = unknown> implements IGraphItem<B> {
 
     public get tag(): string | undefined {
         return this._tag;
+    }
+
+    public get metadata(): IMetadata | undefined {
+        return this._metadata;
+    }
+
+    public set metadata(v: IMetadata | undefined) {
+        this.setField("metadata", this._metadata, v, (n) => {
+            this._metadata = n;
+        });
     }
 
     public get id(): any | undefined {
@@ -76,6 +87,8 @@ export class GraphItem<B = unknown> implements IGraphItem<B> {
             (clone as any)[key] = IsCloneable(value) ? value.clone() : structuredClone(value);
         }
 
+        if (this._metadata) clone.metadata = structuredClone(this._metadata);
+
         return clone;
     }
 
@@ -110,6 +123,7 @@ export class GraphItem<B = unknown> implements IGraphItem<B> {
             const value = (this as Record<string, unknown>)[key];
             out[key] = serializeField(value);
         }
+        if (this._metadata) out.metadata = structuredClone(this._metadata);
         return out;
     }
 
@@ -169,6 +183,10 @@ export class GraphItem<B = unknown> implements IGraphItem<B> {
             if (publicName !== key) {
                 this.notifyPropertyChanged(publicName, current, stored);
             }
+        }
+        if (Object.prototype.hasOwnProperty.call(data, "metadata")) {
+            const m = data.metadata;
+            this.metadata = m && typeof m === "object" ? structuredClone(m as IMetadata) : undefined;
         }
     }
 

@@ -84,6 +84,25 @@ export function worldMatrix(node: GraphNode): Matrix4 {
 
 A subclass that holds such state itself overrides `protected onFrameChanged()`, called each time its `frameVersion` grows.
 
+## Metadata
+
+Every graph item (node, link, graph) may carry `metadata`: a stable `name`, a `displayName`, a `description`, and the text an MCP client reads.
+
+```ts
+export interface IMcpGrammar { description?: string; instructions?: string }
+export interface IMetadata {
+    name?: string;                              // stable identifier, never translated
+    displayName?: string;
+    description?: string;
+    grammar?: IMcpGrammar;                      // in the document's language
+    grammars?: Record<string, IMcpGrammar>;     // optional translations: "fr", "fr-CA"
+    extensions?: Record<string, unknown>;       // free additions, under prefixed keys
+}
+```
+
+- Most documents need `grammar` only. A translation in `grammars` replaces `grammar` as a whole for its locale; lookup is the exact code, then the language without the region, then `grammar`.
+- `metadata` is serialized, cloned and restored as a whole and as a deep copy: loading never merges a stored value into the live one, and a snapshot never shares objects with the item. A document without the key leaves the item's metadata as it is.
+
 ## Session state of a host
 
 `ISession` is an interface, and it is open: a host that binds state to a session (a scene, a clock, a logger) declares the field by declaration merging, and writes it on the session object. The runtime never reads it, and every session qualifies, including the inner session this package creates for a nested graph.
