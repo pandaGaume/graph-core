@@ -1,6 +1,6 @@
 export * from "./graph.interfaces.js";
 export type { IAtt, IClass, ILink } from "./graph.schema.interfaces.js";
-export { GraphClass, GraphLink, GraphAtt } from "./graph.schema.js";
+export { GraphClass, GraphLink, GraphAtt, isA, checkSchema, checkInstance } from "./graph.schema.js";
 export * from "./graph.metadata.js";
 export * from "./graph.interfaces.builder.js";
 export * from "./graph.graphItem.js";

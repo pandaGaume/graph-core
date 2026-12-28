@@ -9,6 +9,8 @@ The format is based on Keep a Changelog and this project follows Semantic Versio
 ### Added
 
 - Both entry points export `GraphClass`, `GraphLink` and `GraphAtt` for navigating schema declarations with `atts()`, `nsc()` and `psc()`.
+- Classes accept direct bases in `extends`, links accept `minOut`, `maxOut`, `minIn` and `maxIn`, and attributes accept `required`. All six fields are optional.
+- Both entry points export `isA`, `checkSchema` and `checkInstance` for explicit inheritance, endpoint and constraint checks. Declaration lists remain local.
 - `GraphNode` and `GraphOLink` accept an optional definition as their third constructor argument. Clones share the original `class` reference. Serialized values are unchanged.
 - `RuntimeNode` and `Channel` accept an optional definition as their fourth and eighth argument respectively. Registered factories can now restore the shared definition before loading saved values.
 

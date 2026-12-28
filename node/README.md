@@ -94,6 +94,39 @@ Changing `owner`, `ini` or `fin` updates the corresponding live lists returned b
 
 Cloning a single declaration copies its metadata and keeps its owner or endpoint references. The copy starts detached from those lists. Assigning a reference registers that end. Disposing a declaration removes its own registrations. The existing `serialize()` method excludes these structural references.
 
+### Inheritance and validation
+
+`extends` holds direct references to base classes. `atts()`, `nsc()` and `psc()` stay local. `isA(actual, expected)` accepts identity and transitive inheritance. A clone has its own list of bases and shares the original definitions. Constraints stay on the definitions and do not change saved documents.
+
+The following example uses the declarations above.
+
+```ts
+import { checkInstance, checkSchema, isA } from "@cyanmycelium/graph-core/graph";
+
+const insulated = new GraphClass();
+insulated.extends = [wallClass];
+const thickness = new GraphAtt(wallClass);
+thickness.metadata = { name: "thickness" };
+thickness.required = true;
+inner.minOut = 1;
+inner.maxOut = 1;
+inner.maxIn = 1;
+
+checkSchema(insulated); // []
+isA(insulated, wallClass); // true
+const panel = Object.assign(new GraphNode(null, null, insulated), { thickness: 0.2 });
+checkInstance(panel); // Inner.minOut is 1, found 0
+new GraphOLink(panel, new GraphNode(null, null, temperatureClass), inner);
+checkInstance(panel); // []
+```
+
+Both checks return a list of problems. Run them explicitly after defining the schema and after wiring instances. Construction, loading and execution do not invoke them.
+
+- `checkSchema(definition)` checks the definition, its bases and their declarations for inheritance cycles, unnamed required attributes and invalid bounds. Each bound must be a nonnegative integer. Each minimum defaults to zero and each maximum is unbounded when omitted.
+- `checkInstance(node)` checks native fields named by required attributes, including inherited ones. A field or getter must provide a value other than `null` or `undefined`. An inherited method does not satisfy this rule. A common ancestor contributes its rules once.
+- Each typed link must connect instances of its declared source and target classes or their specializations. Checking a link validates both ends. Checking a node also validates its incident links. Untyped links carry no schema constraints.
+- Check both endpoint instances for their respective counts. `minOut` and `maxOut` apply per source, `minIn` and `maxIn` per target. Only complete, compatible links sharing the exact declaration count. All attached links participate, including semantic relations outside the runtime channel list.
+
 ### Restoring definitions from a document
 
 Create each definition once and capture it in the factory registered for the saved `typeId`. `RuntimeNode` accepts its `IClass` after `enabled`. `Channel` accepts its `ILink` after `toSlot`. For the example above, a factory can return `new RuntimeNode(null, null, true, wallClass)` or `new Channel(undefined, undefined, "out", false, undefined, true, "value", inner)`.
