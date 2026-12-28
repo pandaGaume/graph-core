@@ -4,7 +4,7 @@
  *
  * A `SimGraphNode` (and any `RuntimeGraph`) embeds a sub-graph through
  * its own nodes / links arrays + dangling boundary-port channels. A
- * palette-dropped container ships its interior as a serialized v3
+ * palette-dropped container ships its interior as a serialized v3 or v4
  * document on `subGraphJson` instead of being wired live; nothing runs
  * until that document is turned back into node instances + channels and
  * grafted onto the container. This module is that step, shared by the
@@ -44,7 +44,8 @@
  */
 import { Channel } from "../execution/execution.channel.js";
 import type { IChannel, IRuntimeNode } from "../execution/execution.interfaces.js";
-import type { IOlink } from "../graph/graph.interfaces.js";
+import { isNode, type IOlink } from "../graph/graph.interfaces.js";
+import { ApplyTo, GraphOLink } from "../graph/graph.olink.js";
 import { RuntimeGraph } from "../execution/execution.graph.js";
 import { RuntimeGraphBuilder } from "../execution/execution.builder.js";
 
@@ -130,6 +131,10 @@ function isNestedContainer(x: unknown): x is NestedContainerLike {
  * headless `NodeRegistry.create`); it returns null for an unknown
  * typeId, which is recorded in `missingTypeIds` and skips that node.
  *
+ * A registered link factory takes precedence over the built-in document
+ * types. Unresolved explicit types are reported and skipped. A relation
+ * remains on its endpoints, while only channels enter the runtime graph.
+ *
  * Returns the instance map + diagnostics. On a malformed document the
  * host is left with an empty interior (no throw): a container that
  * cannot be parsed simply does nothing, matching the editor's tolerance
@@ -172,44 +177,51 @@ export function materializeSubGraphInto(
         result.instances.set(saved.id, instance);
     }
 
-    // 2) Collect the runtime nodes (every interior instance is one, but
-    //    guard anyway) and seed the builder.
+    // 2) Keep non-executable endpoints in the instance map only.
     const runtimeNodes: IRuntimeNode[] = [];
     for (const inst of result.instances.values()) {
         if (isRuntimeNode(inst)) runtimeNodes.push(inst);
     }
     const builder = new RuntimeGraphBuilder<IRuntimeNode, IChannel>().withMode("dynamic").withNodes(...runtimeNodes);
 
-    // 3) Interior channels, addressed by name. A v4 document may carry a
-    // concrete link type and serialized data. Older endpoint-only documents
-    // keep the local generic Channel fallback.
+    // 3) Restore concrete v4 links. Legacy untyped wires are data channels.
     for (const conn of modelConns) {
         const from = result.instances.get(String(conn.from.node));
         const to = result.instances.get(String(conn.to.node));
-        if (!isRuntimeNode(from) || !isRuntimeNode(to)) {
-            result.skipped.push(`conn ${String(conn.from.node)}.${String(conn.from.port)} -> ${String(conn.to.node)}.${String(conn.to.port)}`);
+        if (!isNode(from) || !isNode(to)) {
+            result.skipped.push(connectionLabel(conn));
             continue;
         }
-        let link: IOlink | null = null;
-        if (conn.typeId && createLink) {
-            link = createLink(conn.typeId);
-            if (!link) result.missingLinkTypeIds.push(conn.typeId);
+        const { typeId } = conn;
+        let link = typeId === undefined ? undefined : createLink?.(typeId);
+        if (!link) {
+            if (typeId === undefined || typeId === "Core.Execution:channel") link = new Channel();
+            else if (typeId === "Core.Graph:relation") link = new GraphOLink();
+            else if (typeId === "Core.Graph:apply-to") link = new ApplyTo();
+            else {
+                result.missingLinkTypeIds.push(typeId);
+                result.skipped.push(`unknown link type ${typeId}`);
+                continue;
+            }
         }
-        link ??= new Channel();
         if (conn.data !== undefined && isDeserializable(link)) {
             link.deserialize(conn.data);
         }
-        if (!isChannel(link)) {
-            result.skipped.push(`link ${conn.typeId ?? "unknown"} is not an IChannel`);
-            link.dispose();
-            continue;
+        // A relation can reference a non-executable node, such as a scene.
+        const channel = isChannel(link) ? link : undefined;
+        if (channel) {
+            if (!isRuntimeNode(from) || !isRuntimeNode(to)) {
+                result.skipped.push(connectionLabel(conn));
+                channel.dispose();
+                continue;
+            }
+            // The endpoint hooks index channels by slot as soon as they attach.
+            channel.slot = conn.from.port;
+            channel.toSlot = conn.to.port;
         }
-        const mutable = link as IChannel & { slot: string | number; toSlot?: string | number };
-        mutable.slot = conn.from.port;
-        mutable.toSlot = conn.to.port;
         link.oini = from;
         link.ofin = to;
-        builder.withLinks(mutable);
+        if (channel) builder.withLinks(channel);
     }
 
     // 4) Boundary ports: dangling channels whose slot name is the public
@@ -237,7 +249,11 @@ export function materializeSubGraphInto(
     return result;
 }
 
-function isChannel(link: IOlink): link is IChannel {
+function connectionLabel({ from, to }: SubGraphModelConnection): string {
+    return `conn ${from.node}.${from.port} -> ${to.node}.${to.port}`;
+}
+
+function isChannel(link: IOlink): link is IChannel & { slot: string | number; toSlot?: string | number } {
     const candidate = link as Partial<IChannel>;
     return "slot" in candidate && "delayed" in candidate && "enabled" in candidate;
 }

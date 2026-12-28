@@ -2,7 +2,7 @@ import type { ICartesian3 } from "./graph.interfaces.js";
 import { Nullable } from "../types.js";
 import { INode, IOlink, isOlink } from "./graph.interfaces.js";
 import { ILinkBuilder, INodeBuilder } from "./graph.interfaces.builder.js";
-import { GraphNode } from "./graph.node.js";
+import { GraphNode, SpatialGraphNode } from "./graph.instances.js";
 
 /**
  * Base builder for the concrete GraphNode class. Subclasses extend
@@ -52,11 +52,10 @@ export class GraphNodeBuilder implements INodeBuilder {
     /**
      * Factory for the concrete node class. Subclass builders override
      * this to instantiate their own node type (e.g. MlpNeuronBuilder
-     * returns an MlpNeuron). The base implementation returns a plain
-     * GraphNode.
+     * returns an MlpNeuron). Only an explicit position selects a spatial node.
      */
     protected _createNode(onsc: Nullable<IOlink[]>, opsc: Nullable<IOlink[]>, position?: ICartesian3): INode {
-        return new GraphNode(onsc, opsc, position);
+        return position === undefined ? new GraphNode(onsc, opsc) : new SpatialGraphNode(onsc, opsc, position);
     }
 
     public reset(): this {

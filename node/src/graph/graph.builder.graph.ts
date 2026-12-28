@@ -2,7 +2,7 @@ import type { ICartesian3 } from "./graph.interfaces.js";
 import { Nullable } from "../types.js";
 import { GraphNodeBuilder } from "./graph.builder.node.js";
 import { Graph } from "./graph.graph.js";
-import { IGraph, INode, IOlink, isNode, isOlink } from "./graph.interfaces.js";
+import { IGraph, INode, IOlink, hasPosition, isNode, isOlink } from "./graph.interfaces.js";
 import { IGraphBuilder, ILinkBuilder, INodeBuilder } from "./graph.interfaces.builder.js";
 
 /**
@@ -111,10 +111,7 @@ export class GraphBuilder<N extends INode, L extends IOlink> implements IGraphBu
         if (index < 0) throw new Error("replaceNode: current node is not part of this builder.");
         if (this._nodes.includes(replacement)) throw new Error("replaceNode: replacement node is already part of this builder.");
 
-        for (const link of this._links) {
-            if (link.oini === current) link.oini = replacement;
-            if (link.ofin === current) link.ofin = replacement;
-        }
+        this._rewireEndpoints(current, replacement);
         this._nodes[index] = replacement;
         this._inputs = replacePartitionNode(this._inputs, current, replacement);
         this._outputs = replacePartitionNode(this._outputs, current, replacement);
@@ -123,8 +120,8 @@ export class GraphBuilder<N extends INode, L extends IOlink> implements IGraphBu
     }
 
     /**
-     * Replace a link in place and detach the previous link from its endpoints.
-     * The replacement keeps its own configured endpoints and properties.
+     * Keep the replacement's configuration and redirect links owned by
+     * this builder that used the previous link as an endpoint.
      */
     public replaceLink(current: L, replacement: L): this {
         if (current === replacement) return this;
@@ -132,11 +129,20 @@ export class GraphBuilder<N extends INode, L extends IOlink> implements IGraphBu
         if (index < 0) throw new Error("replaceLink: current link is not part of this builder.");
         if (this._links.includes(replacement)) throw new Error("replaceLink: replacement link is already part of this builder.");
 
-        current.dispose();
         current.oini = null;
         current.ofin = null;
         this._links[index] = replacement;
+        this._rewireEndpoints(current, replacement);
+        // A link still used as an endpoint outside this builder must stay alive.
+        if (!current.onsc().length && !current.opsc().length) current.dispose();
         return this;
+    }
+
+    private _rewireEndpoints(current: INode, replacement: INode): void {
+        for (const link of this._links) {
+            if (link.oini === current) link.oini = replacement;
+            if (link.ofin === current) link.ofin = replacement;
+        }
     }
 
     /**
@@ -156,7 +162,8 @@ export class GraphBuilder<N extends INode, L extends IOlink> implements IGraphBu
         // Sniff the first item to decide the branch. All items must
         // be of the same family (we don't support mixing).
         const first = items[0];
-        if (isNode<N>(first)) {
+        // An instance link is also a node. Keep explicit links ahead of chains.
+        if (!isOlink(first) && isNode<N>(first)) {
             const nodes = items as N[];
             if (nodes.length < 2) {
                 throw new Error("withLinks: a node chain needs at least 2 nodes");
@@ -238,7 +245,7 @@ export class GraphBuilder<N extends INode, L extends IOlink> implements IGraphBu
     }
 
     private _hydrateGraph(graph: IGraph<N, L>): void {
-        this._position = graph.position;
+        this._position = hasPosition(graph) ? graph.position : undefined;
         this._nodeInputLinks = [...graph.onsc<L>()];
         this._nodeOutputLinks = [...graph.opsc<L>()];
         this._nodes = [...graph.nodes];

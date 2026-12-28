@@ -14,7 +14,7 @@ The package ships ES modules and CommonJS, and requires Node.js 20.11 or later w
 
 | module | what it holds |
 |---|---|
-| `graph` | the model: `GraphItem`, `GraphNode`, `GraphOLink`, `Graph`, the `Child` and `ApplyTo` structural relations, builders, the `@cloneable` contract behind `clone()` / `serialize()` / `deserialize()` |
+| `graph` | the model: `GraphItem`, `GraphNode`, `SpatialGraphNode`, `GraphOLink`, `Graph`, the `Child` and `ApplyTo` structural relations, builders, the `@cloneable` contract behind `clone()` / `serialize()` / `deserialize()` |
 | `events` | `Observable`, `PropertyChangedEventArgs`, used by the model |
 | `execution` | the runtime: `RuntimeNode`, `Channel`, `RuntimeGraph`, `Session`, `Scheduler` (static, dynamic, async), control ports, `StartNode`, `StopNode`, `RuntimeGraphBuilder`, `NodeRegistry` and `LinkRegistry`, node signatures |
 | `materialize` | `materializeSubGraphInto`: registries plus a JSON definition give a wired graph |
@@ -30,59 +30,77 @@ The model imports nothing from the runtime, and a test keeps it so (`tests/graph
 
 Two runtime dependencies: `reflect-metadata`, used by `@cloneable` and `@runnableAffordance`, and `@spacexr/geometry`, which owns the types of a pose (`ICartesian3`, `IQuaternion`). The CommonJS build inlines the one function taken from `@spacexr/geometry`, which ships ES modules only.
 
-## Pose: optional plain data, and two counters
+## Logical and spatial nodes
 
-A node may carry a pose, as plain data. Each field is optional, so a node with no place in space carries nothing:
+`GraphNode` stores connectivity and derives its parent from the incoming `Child` link. `GraphOLink` is a node too, so another link may connect to it. `ILink` describes a link in the schema. `IOlink` describes an instance with nullable endpoints `oini` and `ofin`.
 
-```ts
-import type { ICartesian3, IQuaternion } from "@spacexr/geometry"; // re-exported here
+A self-loop occurs once in each of `onsc()` and `opsc()`. Moving one end leaves the other end in place. `GraphBuilder.replaceLink()` redirects references from the builder's own links to the replacement. Relations outside the builder keep their endpoints.
 
-export interface IHasPosition { position?: ICartesian3 }
-export interface IHasPose extends IHasPosition { orientation?: IQuaternion; scale?: ICartesian3 }
-export interface INode extends IGraphItem, IHasPose { /* ... */ }
-```
+`GraphOLink.dispose()` clears both endpoints and detaches the ends of other links that point to it. Those links stay alive with their other ends intact. Calling `dispose()` again is safe.
 
-- The three fields are data. This package stores them, clones them and serializes them under the keys `position`, `orientation` and `scale`. It does no arithmetic on them: no matrix, no transform cache.
-- The types are those of [`@spacexr/geometry`](https://www.npmjs.com/package/@spacexr/geometry). A node is its `IPose`, and with the `Child` relation (`GraphNode.parent`, `GraphNode.children`) its `IPosed`: `pose.worldMatrix(node)`, `pose.worldPosition(node)`, `pose.translate(node, offset)` apply to a node as it is. `ICartesian3` is also structurally identical to the one of `@spacexr/geodesy`.
-- Reassigning a field fires `onPropertyChanged` with its name. Mutating a vector in place fires nothing.
+`Graph.clone()` and `RuntimeGraph.clone()` copy each object in `nodes` and `links` once, then reconnect their links by object identity. This preserves cycles and links used as endpoints. Open ends and references outside the copied graph become `null`. The clones map the current `inputs`, `outputs` and `hiddens` to the copied nodes, preserving order, overlaps and empty lists.
 
-### The extension point for a geometry layer
-
-Whatever derives state from a pose (a matrix cache, a spatial index, a renderer) lives outside this package, and needs to know when to compute again. A node tells it with two counters:
+Use `SpatialGraphNode(onsc, opsc, position)` for a local pose. `GraphNodeBuilder.withPosition(p)` selects this class. The concrete `Graph` retains its optional position.
 
 ```ts
-export interface IFrameVersions {
-    readonly poseVersion: number;  // the node's OWN pose changed
-    readonly frameVersion: number; // its frame in the world may have changed
-    touchPose(): void;             // declares a pose mutated in place
-}
+import { GraphNode, SpatialGraphNode } from "@cyanmycelium/graph-core/graph";
+
+const group = new GraphNode();
+const tip = new SpatialGraphNode(null, null, { x: 1, y: 0, z: 0 });
+tip.parent = group;
 ```
 
-| event | `poseVersion` | `frameVersion` |
-|---|---|---|
-| `position`, `orientation` or `scale` reassigned, or deserialized | grows | grows, on the node and on every descendant |
-| `touchPose()` | grows | grows, on the node and on every descendant |
-| the node is attached, re-parented or detached (`Child` relation) | unchanged | grows, on the node and on every descendant |
-| an ancestor's pose or parent changes | unchanged | grows |
+`RuntimeNode` extends `GraphNode` directly. The optional `enabled` argument defaults to `true`. It follows `opsc` in `RuntimeNode(onsc, opsc, enabled, definition?)` and `hiddens` in `RuntimeGraph(nodes, links, mode, inputs, outputs, hiddens, enabled)`. The default `RuntimeGraphBuilder` rejects a position during construction.
 
-A cache remembers the version it computed for and compares: nothing is called back, nothing is allocated.
+`RuntimeGraph` infers missing input and output lists from the channels in its own `links`. An input has no incoming channel and an output has no outgoing channel. Open channels count at their connected end. Descriptive relations and channels owned by another graph leave these lists unchanged. When `hiddens` is omitted, it contains the nodes in neither of the resulting lists.
+
+`ISpatialNode<B>` extends `INode<B>` and `IHasPose`. Each field is optional. `SpatialGraphNode` clones and serializes `position`, `orientation` and `scale` under their public names. Reassignment notifies observers.
+
+Geometry consumers compute and cache transforms from the current pose and the `Child` hierarchy. Reading the component values also accounts for in-place edits, which bypass assignment notifications.
+
+## Schema declarations
+
+`GraphClass` extends `GraphNode`. Both `GraphAtt` and `GraphLink` extend `GraphClass`, so a link can declare attributes and either kind of declaration can be a link endpoint.
+
+`GraphNode(onsc, opsc, definition?)` and `GraphOLink(oini, ofin, definition?)` expose the supplied definition as the read-only `class` field. It holds an `IClass` on a node and an `ILink` on an instance link. Omitting the definition leaves `class` undefined.
 
 ```ts
-import { pose, type Matrix4 } from "@spacexr/geometry";
-import type { GraphNode } from "@cyanmycelium/graph-core";
+import { GraphAtt, GraphClass, GraphLink, GraphNode, GraphOLink } from "@cyanmycelium/graph-core/graph";
 
-const cache = new WeakMap<GraphNode, { version: number; matrix: Matrix4 }>();
+// Two numeric fields on a wall.
+const wallWithFields = new GraphClass();
+new GraphAtt(wallWithFields).metadata = { name: "innerTemperature" };
+new GraphAtt(wallWithFields).metadata = { name: "outerTemperature" };
 
-export function worldMatrix(node: GraphNode): Matrix4 {
-    const entry = cache.get(node);
-    if (entry && entry.version === node.frameVersion) return entry.matrix;
-    const matrix = pose.worldMatrix(node, entry?.matrix);
-    cache.set(node, { version: node.frameVersion, matrix });
-    return matrix;
-}
+// A different model where each temperature has its own identity.
+const wallClass = new GraphClass();
+const temperatureClass = new GraphClass();
+new GraphAtt(temperatureClass).metadata = { name: "value" };
+const inner = new GraphLink(wallClass, temperatureClass);
+const outer = new GraphLink(wallClass, temperatureClass);
+inner.metadata = { name: "Inner" };
+outer.metadata = { name: "Outer" };
+
+const wall = new GraphNode(null, null, wallClass);
+const inside = new GraphNode(null, null, temperatureClass);
+const outside = new GraphNode(null, null, temperatureClass);
+const innerLink = new GraphOLink(wall, inside, inner);
+const outerLink = new GraphOLink(wall, outside, outer);
 ```
 
-A subclass that holds such state itself overrides `protected onFrameChanged()`, called each time its `frameVersion` grows.
+Both roles point to one temperature definition, so `innerLink.class?.fin === outerLink.class?.fin`. Cloning an instance or its graph keeps the same definition object, so `innerLink.clone().class === inner`. The reference stays in memory and is excluded from `serialize()`.
+
+Changing `owner`, `ini` or `fin` updates the corresponding live lists returned by `atts()`, `nsc()` and `psc()`. Filtered calls return separate arrays. Instance links continue to use `onsc()` and `opsc()`.
+
+Cloning a single declaration copies its metadata and keeps its owner or endpoint references. The copy starts detached from those lists. Assigning a reference registers that end. Disposing a declaration removes its own registrations. The existing `serialize()` method excludes these structural references.
+
+### Restoring definitions from a document
+
+Create each definition once and capture it in the factory registered for the saved `typeId`. `RuntimeNode` accepts its `IClass` after `enabled`. `Channel` accepts its `ILink` after `toSlot`. For the example above, a factory can return `new RuntimeNode(null, null, true, wallClass)` or `new Channel(undefined, undefined, "out", false, undefined, true, "value", inner)`.
+
+`materializeSubGraphInto` calls the factory before restoring the saved values with `deserialize()`. Two loads using the same definitions create independent instances that share those definitions. Give Inner and Outer distinct link type IDs in v4 when both roles use the same ports. A v3 connection without a link type keeps its generic channel with `class` undefined.
+
+The loader asks the supplied link factory first. It also recognizes Studio's built-in IDs `Core.Execution:channel`, `Core.Graph:relation` and `Core.Graph:apply-to`. Relations stay accessible through `onsc()` and `opsc()`, including on a scene that does not execute. Only channels between runtime nodes enter the internal data flow. An unresolved explicit link type is skipped and reported in `missingLinkTypeIds` and `skipped`.
 
 ## Metadata
 
@@ -127,7 +145,7 @@ The code was extracted in December 2026 from the `core` package of SpikyPanda, b
 
 | in SpikyPanda Core | here |
 |---|---|
-| `INode extends IHasTransform`: position, orientation, scale, parent frame, cached local and world matrices | `INode extends IHasPose`: position, orientation and scale as plain data; the `Child` relation is kept; the matrices and their cache are gone, replaced by `poseVersion` and `frameVersion` for a geometry layer to cache against |
+| `INode extends IHasTransform` with cached matrices | `ISpatialNode` carries the pose. Geometry consumers manage their own transform caches. |
 | `position` typed `ICartesian` (2D, 3D or 4D), from Core's own geometry module | `position` typed `ICartesian3`, from `@spacexr/geometry` |
 | `ISession.sceneStateView` (gravity, atmosphere, scene frame) | removed: a simulation layer declares it on the open `ISession` (see above) |
 | `IUnitExpectation` imported from the units module | declared here, as the plain record it is; no unit conversion |
@@ -135,7 +153,7 @@ The code was extracted in December 2026 from the `core` package of SpikyPanda, b
 | `NodeRegistry`, `LinkRegistry` and node signatures in the `graph` module | in the `execution` module: they are written against runtime types |
 | optional interface members typed `T` | also accept `undefined` explicitly, so a project compiled with `exactOptionalPropertyTypes` can assign the classes to their interfaces |
 
-Everything else is the same code: a program written against the graph and execution modules of SpikyPanda Core moves to this package by changing the name of the package it imports. Since its version 1.1, SpikyPanda Core itself is built on this package: it re-exports the model and the runtime, and keeps its transform tree as functions over the pose data.
+Since version 1.1, SpikyPanda Core re-exports the model and the runtime and keeps its transform tree as functions over pose data.
 
 ## Known defects, inherited
 

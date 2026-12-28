@@ -1,5 +1,5 @@
-import type { ICartesian3 } from "../graph/graph.interfaces.js";
-import { cloneable } from "../graph/graph.interfaces.js";
+import { cloneable, type INode } from "../graph/graph.interfaces.js";
+import { cloneTopology } from "../graph/graph.graph.js";
 import { RuntimeNode } from "./execution.node.js";
 import { Nullable } from "../types.js";
 import { CONTROL_PORT_ENABLE, CONTROL_PORT_ENABLED, isControlSlot, publishControlOutput } from "./control-ports.js";
@@ -167,36 +167,37 @@ export class RuntimeGraph<N extends IRuntimeNode = IRuntimeNode, L extends IChan
         inputs: Nullable<N[]> = null,
         outputs: Nullable<N[]> = null,
         hiddens: Nullable<N[]> = null,
-        position?: ICartesian3,
         enabled: boolean = true
     ) {
-        super(null, null, position, enabled); // RuntimeNode: empty onsc/opsc, sets enabled
+        super(null, null, enabled);
         this.mode = mode;
         this.nodes = nodes;
         this.links = links;
-        this.inputs = inputs ?? this.nodes.filter((n) => n.opsc().length === 0);
-        this.outputs = outputs ?? this.nodes.filter((n) => n.onsc().length === 0);
-        this.hiddens = hiddens ?? this.nodes.filter((n) => !this.inputs.includes(n) && !this.outputs.includes(n));
+        // Adjacency can also contain descriptive relations and channels owned by other graphs.
+        if (inputs === null || outputs === null) {
+            const incoming = new Set<INode>();
+            const outgoing = new Set<INode>();
+            for (const { oini, ofin } of links) {
+                if (ofin) incoming.add(ofin);
+                if (oini) outgoing.add(oini);
+            }
+            inputs ??= nodes.filter(node => !incoming.has(node));
+            outputs ??= nodes.filter(node => !outgoing.has(node));
+        }
+        if (hiddens === null) {
+            const boundary = new Set(inputs);
+            for (const node of outputs) boundary.add(node);
+            hiddens = nodes.filter(node => !boundary.has(node));
+        }
+        this.inputs = inputs;
+        this.outputs = outputs;
+        this.hiddens = hiddens;
     }
 
-    /** Deep topology clone (preserved from Graph): copy nodes + re-bind the
-     *  cloned links onto the cloned nodes, then re-derive the in/out/hidden
-     *  partition. The @cloneable scalars (mode, enabled, ...) come from
-     *  super.clone(). */
+    /** Clone the topology after copying the runtime settings, including mode and enabled. */
     public override clone(): this {
-        const copy = super.clone() as this;
-        copy.nodes = this.nodes.map((n) => n.clone() as N);
-        copy.links = this.links.map((l) => {
-            const cloned = l.clone() as L;
-            const oi = this.nodes.indexOf(l.oini as N);
-            const fi = this.nodes.indexOf(l.ofin as N);
-            cloned.oini = oi >= 0 ? copy.nodes[oi] : null;
-            cloned.ofin = fi >= 0 ? copy.nodes[fi] : null;
-            return cloned;
-        });
-        copy.inputs = copy.nodes.filter((n) => n.opsc().length === 0);
-        copy.outputs = copy.nodes.filter((n) => n.onsc().length === 0);
-        copy.hiddens = copy.nodes.filter((n) => !copy.inputs.includes(n) && !copy.outputs.includes(n));
+        const copy = super.clone();
+        cloneTopology(this, copy);
         return copy;
     }
 
