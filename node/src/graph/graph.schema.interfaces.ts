@@ -9,6 +9,10 @@ export interface IClass extends INode {
     psc<L extends ILink>(filter?: (link: ILink) => boolean): Array<L>;
 }
 
+/**
+ * A specialized link keeps or narrows each endpoint of every link base.
+ * Each bound counts instances of this declaration and all its specializations.
+ */
 export interface ILink extends IClass {
     ini: IClass;
     fin: IClass;
@@ -25,6 +29,8 @@ export interface ILink extends IClass {
 
 export interface IAtt extends IClass {
     owner: IClass;
-    /** Require a non-null native value at metadata.name. Defaults to false. */
+    /** Declaring owner and attribute metadata names as `owner:name`, undefined if either is missing or blank. */
+    readonly qualifiedName?: string;
+    /** Require a non-null value at the generated key or, by default, metadata.name. */
     required?: boolean;
 }

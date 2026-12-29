@@ -125,6 +125,13 @@ export class GraphAtt extends GraphClass implements IAtt {
         this.notifyPropertyChanged("owner", previous, value);
     }
 
+    /** Computed from the current declaring owner and local name, independent of the inheritance path. */
+    public get qualifiedName(): string | undefined {
+        const owner = this.owner?.metadata?.name;
+        const name = this.metadata?.name;
+        return owner?.trim() && name?.trim() ? `${owner}:${name}` : undefined;
+    }
+
     /** Keep the owner reference without adding a declaration to the original class. */
     public override clone(): this {
         const copy = super.clone();
@@ -176,22 +183,65 @@ export function isA(actual: IClass, expected: IClass): boolean {
     return types.has(expected);
 }
 
-/** Check inheritance and the constraints of a definition and its declarations. */
+function definitionName(type: IClass): string {
+    return type.metadata?.name ?? (typeof type.id === "string" ? type.id : isLinkDefinition(type) ? "Link" : "Class");
+}
+
+// Compare declarations by identity first. A shared ancestor contributes just one attribute.
+function checkAttributeNames(definition: IClass, problems: string[]): void {
+    if (!definition.extends?.length && definition.atts().length < 2) return;
+    const hierarchy = new Set<IClass>();
+    collectBases(definition, hierarchy);
+    const fields = new Map<string, Set<IAtt>>();
+    for (const type of hierarchy) {
+        for (const att of type.atts()) {
+            const name = att.metadata?.name;
+            if (!name?.trim()) continue;
+            const declarations = fields.get(name);
+            if (declarations) declarations.add(att);
+            else fields.set(name, new Set([att]));
+        }
+    }
+    for (const [name, declarations] of fields) {
+        if (declarations.size < 2) continue;
+        const qualified = Array.from(declarations, att => att.qualifiedName);
+        if (qualified.every(Boolean) && new Set(qualified).size === declarations.size) continue;
+        const origins = qualified.map(key => key ?? "<unqualified>").sort();
+        problems.push(`${definitionName(definition)} has ambiguous attribute "${name}" (${origins.join(", ")})`);
+    }
+}
+
+/** Check inheritance, visible attribute names and the constraints of a definition and its declarations. */
 export function checkSchema(definition: IClass): string[] {
     const problems: string[] = [];
     const types = new Set<IClass>();
-    collectBases(definition, types, problems);
+    // A declaration has its own field scope. Its bases are already covered by that scope.
+    function visit(declaration: IClass): void {
+        if (types.has(declaration)) return;
+        checkAttributeNames(declaration, problems);
+        collectBases(declaration, types, problems);
+    }
+    visit(definition);
     // The set grows as declarations are discovered. A link may declare links itself.
     for (const type of types) {
-        for (const att of type.atts()) collectBases(att, types, problems);
-        for (const link of type.nsc()) collectBases(link, types, problems);
-        for (const link of type.psc()) collectBases(link, types, problems);
+        for (const att of type.atts()) visit(att);
+        for (const link of type.nsc()) visit(link);
+        for (const link of type.psc()) visit(link);
 
         if ("owner" in type && (type as IAtt).required && !type.metadata?.name?.trim()) {
             problems.push("A required attribute needs a metadata.name");
         }
         if (isLinkDefinition(type)) {
             const name = type.metadata?.name ?? "Link";
+            for (const base of type.extends ?? []) {
+                if (!isLinkDefinition(base)) continue;
+                const parent = base.metadata?.name ?? "the base link";
+                for (const end of ["ini", "fin"] as const) {
+                    if (!isA(type[end], base[end])) {
+                        problems.push(`${name}.${end} must be the same as or specialize ${parent}.${end}`);
+                    }
+                }
+            }
             for (const [min, max] of [["minOut", "maxOut"], ["minIn", "maxIn"]] as const) {
                 const lower = type[min] ?? 0;
                 const upper = type[max];
@@ -205,11 +255,16 @@ export function checkSchema(definition: IClass): string[] {
     return problems;
 }
 
-/** Check a node or link after wiring, including the ends of its typed incident links. */
-export function checkInstance(node: INode): string[] {
+/**
+ * Validate a wired node or link at graph compilation time.
+ * Supply the generator's attribute keys to check homonyms and renamed inherited fields independently.
+ * Declarations without a mapping use their native metadata name.
+ */
+export function checkInstance(node: INode, attributeKeys?: ReadonlyMap<IAtt, string>): string[] {
     const problems: string[] = [];
     const outgoing = new Map<ILink, number>();
     const incoming = new Map<ILink, number>();
+    const roles = new Set<IClass>();
     const links = new Set<IOlink>(node.onsc());
     for (const link of node.opsc()) links.add(link);
     if (node.class && isLinkDefinition(node.class) && isOlink(node)) links.add(node);
@@ -224,8 +279,14 @@ export function checkInstance(node: INode): string[] {
         if (!from) problems.push(`${name}.oini must be an instance of ${role.ini.metadata?.name ?? "the source class"}`);
         if (!to) problems.push(`${name}.ofin must be an instance of ${role.fin.metadata?.name ?? "the target class"}`);
         if (!from || !to) continue;
-        if (link.oini === node) outgoing.set(role, (outgoing.get(role) ?? 0) + 1);
-        if (link.ofin === node) incoming.set(role, (incoming.get(role) ?? 0) + 1);
+        // Count each instance once per link declaration, even when two bases share an ancestor.
+        roles.clear();
+        collectBases(role, roles);
+        for (const declaration of roles) {
+            if (!isLinkDefinition(declaration)) continue;
+            if (link.oini === node) outgoing.set(declaration, (outgoing.get(declaration) ?? 0) + 1);
+            if (link.ofin === node) incoming.set(declaration, (incoming.get(declaration) ?? 0) + 1);
+        }
     }
 
     if (!node.class) return problems;
@@ -234,7 +295,7 @@ export function checkInstance(node: INode): string[] {
     for (const type of types) {
         for (const att of type.atts()) {
             if (!att.required) continue;
-            const key = att.metadata?.name;
+            const key = attributeKeys?.get(att) ?? att.metadata?.name;
             if (!key?.trim()) {
                 problems.push("A required attribute needs a metadata.name");
                 continue;

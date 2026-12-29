@@ -31,6 +31,33 @@ describe("schema declarations", () => {
         expect(weight.psc()).toHaveLength(1);
     });
 
+    test("qualifiedName follows the declaring owner and local name without being stored", () => {
+        const owner = new GraphClass(), link = new GraphLink(owner, new GraphClass());
+        const att = new GraphAtt(owner);
+        owner.id = "ownerId";
+        att.id = "attId";
+        att.metadata = { name: "index" };
+        expect(att.qualifiedName).toBeUndefined();
+        owner.metadata = { name: " " };
+        expect(att.qualifiedName).toBeUndefined();
+        owner.metadata.name = "system";
+        expect(att.qualifiedName).toBe("system:index");
+        link.metadata = { name: "quantum.factor" };
+        att.owner = link;
+        expect(att.qualifiedName).toBe("quantum.factor:index");
+        expect(Reflect.set(att, "qualifiedName", "other:index")).toBe(false);
+        const copy = att.clone();
+        expect(copy.qualifiedName).toBe("quantum.factor:index");
+        att.metadata.name = "position";
+        expect(att.qualifiedName).toBe("quantum.factor:position");
+        expect(copy.qualifiedName).toBe("quantum.factor:index");
+        expect(att.serialize()).toEqual({ metadata: { name: "position" } });
+        att.metadata = { name: " " };
+        expect(att.qualifiedName).toBeUndefined();
+        att.metadata = undefined;
+        expect(att.qualifiedName).toBeUndefined();
+    });
+
     test("moving an attribute updates both live lists before notification", () => {
         const a = new GraphClass();
         const b = new GraphClass();
