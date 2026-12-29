@@ -1,9 +1,9 @@
 import type { ICartesian3 } from "./graph.interfaces.js";
 import { Nullable } from "../types.js";
 import { IGraph, INode, IOlink } from "./graph.interfaces.js";
-import { GraphNode } from "./graph.node.js";
+import { SpatialGraphNode } from "./graph.instances.js";
 
-export class Graph<N extends INode, L extends IOlink> extends GraphNode implements IGraph<N, L> {
+export class Graph<N extends INode, L extends IOlink> extends SpatialGraphNode implements IGraph<N, L> {
     public nodes: N[];
     public links: L[];
     public inputs: N[];
@@ -20,7 +20,7 @@ export class Graph<N extends INode, L extends IOlink> extends GraphNode implemen
         opsc: Nullable<L[]> = null,
         position?: ICartesian3
     ) {
-        super(onsc, opsc, position); // Pass `position` to `GraphNode`
+        super(onsc, opsc, position);
         this.nodes = nodes;
         this.links = links;
         this.inputs = inputs ?? this.nodes.filter((n) => n.opsc().length === 0);
@@ -28,19 +28,34 @@ export class Graph<N extends INode, L extends IOlink> extends GraphNode implemen
         this.hiddens = hiddens ?? this.nodes.filter((n) => !this.inputs.includes(n) && !this.outputs.includes(n));
     }
 
-    public clone(): any {
+    public override clone(): this {
         const copy = super.clone();
-        copy.nodes = this.nodes.map((n) => n.clone());
-        copy.links = this.links.map((l) => {
-            const cloned = l.clone();
-            cloned.oini = copy.nodes[this.nodes.indexOf(<N>l.oini)]; // the underlying setter is taking care of unbind/bind the link from/to node
-            cloned.ofin = copy.nodes[this.nodes.indexOf(<N>l.ofin)]; // ...
-            return cloned;
-        });
-
-        copy.inputs = copy.nodes.filter((n) => n.opsc().length === 0);
-        copy.outputs = copy.nodes.filter((n) => n.onsc().length === 0);
-        copy.hiddens = copy.nodes.filter((n) => !copy.inputs.includes(n) && !copy.outputs.includes(n));
+        cloneTopology(this, copy);
         return copy;
     }
+}
+
+/** @internal Clone each owned object once before wiring forward references and cycles. */
+export function cloneTopology<N extends INode, L extends IOlink>(source: IGraph<N, L>, copy: IGraph<N, L>): void {
+    const copies = new Map<INode, INode>();
+    function cloneOnce<T extends INode>(item: T): T {
+        const existing = copies.get(item);
+        if (existing) return existing as T;
+        const cloned: T = item.clone();
+        copies.set(item, cloned);
+        return cloned;
+    }
+
+    copy.nodes = source.nodes.map(cloneOnce);
+    copy.links = source.links.map(cloneOnce);
+    for (const [i, link] of source.links.entries()) {
+        const { oini, ofin } = link;
+        copy.links[i].oini = oini === null ? null : copies.get(oini) ?? null;
+        copy.links[i].ofin = ofin === null ? null : copies.get(ofin) ?? null;
+    }
+
+    // Partition order defines positional ports and can differ from connectivity.
+    copy.inputs = source.inputs.map(cloneOnce);
+    copy.outputs = source.outputs.map(cloneOnce);
+    copy.hiddens = source.hiddens.map(cloneOnce);
 }

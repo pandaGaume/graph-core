@@ -1,13 +1,13 @@
 /**
- * The position of a graph node: one optional `ICartesian3`, as plain data.
- * No matrix and no transform cache here: a geometry package computes those
- * from the pose and from the `Child` relation. Orientation, scale and the
- * version counters are covered by pose.test.ts.
+ * A spatial node stores one optional `ICartesian3` as its position.
+ * The geometry package computes matrices and transforms
+ * from the pose and from the `Child` relation. Orientation and scale
+ * are covered by pose.test.ts.
  */
 import { pose, quaternion } from "@spacexr/geometry";
 import type { ICartesian3 as GeometryCartesian3, IPosed } from "@spacexr/geometry";
 
-import { Child, Graph, GraphNode, GraphNodeBuilder, RuntimeNode, hasPosition, isCartesian3, isNode, type ICartesian3, type IHasPosition, type INode } from "../../src/index";
+import { Child, Graph, GraphNode, GraphNodeBuilder, SpatialGraphNode, hasPosition, isCartesian3, isNode, type ICartesian3, type IHasPosition, type INode } from "../../src/index";
 
 /** What another package declares on its own side, with no import from here. */
 interface IForeignCartesian3 {
@@ -21,8 +21,8 @@ interface IForeignPlaced {
 }
 
 describe("optional ICartesian3 position", () => {
-    test("is undefined by default: a non-spatial node carries nothing", () => {
-        const node = new GraphNode();
+    test("a spatial node has no position by default", () => {
+        const node = new SpatialGraphNode();
         expect(node.position).toBeUndefined();
         expect(hasPosition(node)).toBe(false);
         expect(isNode(node)).toBe(true);
@@ -31,15 +31,16 @@ describe("optional ICartesian3 position", () => {
     });
 
     test("accepts a plain object, by the constructor, the setter and the builder", () => {
-        const byConstructor = new GraphNode(null, null, { x: 1, y: 2, z: 3 });
+        const byConstructor = new SpatialGraphNode(null, null, { x: 1, y: 2, z: 3 });
         expect(byConstructor.position).toEqual({ x: 1, y: 2, z: 3 });
 
-        const bySetter = new RuntimeNode();
+        const bySetter = new SpatialGraphNode();
         bySetter.position = { x: 4, y: 5, z: 6 };
         expect(hasPosition(bySetter)).toBe(true);
 
         const built = new GraphNodeBuilder().withPosition({ x: 7, y: 8, z: 9 }).build();
-        expect(built.position).toEqual({ x: 7, y: 8, z: 9 });
+        expect(built).toBeInstanceOf(SpatialGraphNode);
+        expect(built).toHaveProperty("position", { x: 7, y: 8, z: 9 });
 
         const graph = new Graph([], [], [], [], [], null, null, { x: 0, y: 0, z: 1 });
         expect(graph.position).toEqual({ x: 0, y: 0, z: 1 });
@@ -47,7 +48,7 @@ describe("optional ICartesian3 position", () => {
 
     test("is structurally a foreign { x, y, z }, in both directions", () => {
         const foreign: IForeignCartesian3 = { x: 1, y: 2, z: 3 };
-        const node = new GraphNode();
+        const node = new SpatialGraphNode();
         node.position = foreign; // a foreign value is a position
         const back: IForeignCartesian3 | undefined = node.position; // and a position is a foreign value
         expect(back).toBe(foreign);
@@ -58,11 +59,11 @@ describe("optional ICartesian3 position", () => {
     });
 
     test("round-trips through serialize / deserialize and clone", () => {
-        const a = new GraphNode(null, null, { x: 1.5, y: -2, z: 3 });
+        const a = new SpatialGraphNode(null, null, { x: 1.5, y: -2, z: 3 });
         const json = JSON.parse(JSON.stringify(a.serialize()));
         expect(json).toEqual({ position: { x: 1.5, y: -2, z: 3 } });
 
-        const b = new GraphNode();
+        const b = new SpatialGraphNode();
         b.deserialize(json);
         expect(b.position).toEqual({ x: 1.5, y: -2, z: 3 });
 
@@ -72,7 +73,7 @@ describe("optional ICartesian3 position", () => {
     });
 
     test("reassignment notifies, in-place mutation does not", () => {
-        const node = new GraphNode(null, null, { x: 0, y: 0, z: 0 });
+        const node = new SpatialGraphNode(null, null, { x: 0, y: 0, z: 0 });
         const seen: string[] = [];
         node.onPropertyChanged.add((e) => seen.push(String(e.propertyName)));
 
@@ -89,14 +90,20 @@ describe("optional ICartesian3 position", () => {
         expect(isCartesian3({ x: 1, y: 2 })).toBe(false);
         expect(isCartesian3({ x: "1", y: 2, z: 3 })).toBe(false);
         expect(isCartesian3(null)).toBe(false);
-        expect(isNode({ position: { x: 1, y: 2 }, onsc: () => [], opsc: () => [] })).toBe(false);
+    });
+
+    test("node detection is independent of position validation", () => {
+        const node = Object.assign(new GraphNode(), { position: { x: 1, y: 2 } });
+        expect(isNode(node)).toBe(true);
+        expect(hasPosition(node)).toBe(false);
+        expect(isNode({ onsc: () => [], opsc: () => [] })).toBe(false);
     });
 });
 
 describe("Child relation, the hierarchy a transform tree reads", () => {
     test("parent and children are derived from Child links", () => {
-        const root = new GraphNode(null, null, { x: 10, y: 0, z: 0 });
-        const arm = new GraphNode(null, null, { x: 0, y: 1, z: 0 });
+        const root = new SpatialGraphNode(null, null, { x: 10, y: 0, z: 0 });
+        const arm = new SpatialGraphNode(null, null, { x: 0, y: 1, z: 0 });
         const tip = new GraphNode();
 
         arm.parent = root;
@@ -109,10 +116,11 @@ describe("Child relation, the hierarchy a transform tree reads", () => {
 
         // What a geometry package does with it: walk up, summing positions.
         const world: ICartesian3 = { x: 0, y: 0, z: 0 };
-        for (let n: INode | undefined = tip; n; n = (n as GraphNode).parent) {
-            world.x += n.position?.x ?? 0;
-            world.y += n.position?.y ?? 0;
-            world.z += n.position?.z ?? 0;
+        for (let n: INode | undefined = tip; n instanceof GraphNode; n = n.parent) {
+            if (!hasPosition(n)) continue;
+            world.x += n.position.x;
+            world.y += n.position.y;
+            world.z += n.position.z;
         }
         expect(world).toEqual({ x: 10, y: 1, z: 0 });
     });
@@ -134,16 +142,16 @@ describe("Child relation, the hierarchy a transform tree reads", () => {
 describe("@spacexr/geometry on graph nodes", () => {
     test("the position type is the one of the geometry package", () => {
         const fromGeometry: GeometryCartesian3 = { x: 1, y: 2, z: 3 };
-        const node = new GraphNode(null, null, fromGeometry);
+        const node = new SpatialGraphNode(null, null, fromGeometry);
         const back: GeometryCartesian3 | undefined = node.position;
         expect(back).toBe(fromGeometry);
         expect(isCartesian3(fromGeometry)).toBe(true);
     });
 
-    test("a node is a posed item: geometry reads and moves it through the Child relation", () => {
-        const root = new GraphNode(null, null, { x: 10, y: 0, z: 0 });
-        const arm = new RuntimeNode();
-        const tip = new GraphNode(null, null, { x: 1, y: 0, z: 0 });
+    test("geometry reads and moves a spatial node through the Child relation", () => {
+        const root = new SpatialGraphNode(null, null, { x: 10, y: 0, z: 0 });
+        const arm = new SpatialGraphNode();
+        const tip = new SpatialGraphNode(null, null, { x: 1, y: 0, z: 0 });
         arm.parent = root;
         tip.parent = arm;
         const posed: IPosed = tip;
@@ -161,9 +169,9 @@ describe("@spacexr/geometry on graph nodes", () => {
     });
 
     test("orientation is data on the node, and geometry does the arithmetic", () => {
-        const base = new GraphNode(null, null, { x: 10, y: 0, z: 0 });
+        const base = new SpatialGraphNode(null, null, { x: 10, y: 0, z: 0 });
         base.orientation = quaternion.fromAxisAngleRadians({ x: 0, y: 0, z: 1 }, Math.PI / 2);
-        const child = new GraphNode(null, null, { x: 1, y: 0, z: 0 });
+        const child = new SpatialGraphNode(null, null, { x: 1, y: 0, z: 0 });
         child.parent = base;
 
         const world = pose.worldPosition(child);

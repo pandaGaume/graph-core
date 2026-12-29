@@ -107,7 +107,7 @@ export interface IValidatesConnections {
 
 /**
  * A graph node with an execution contract. Reuses INode for topology
- * (id, position, onsc(), opsc()) and adds the dataflow lifecycle:
+ * (id, onsc(), opsc()) and adds the dataflow lifecycle:
  *
  *   isReady(session)        true when this node may fire in the current
  *                           session cycle. Default semantic: every

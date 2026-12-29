@@ -86,10 +86,6 @@ export class RuntimeGraphBuilder<N extends IRuntimeNode = IRuntimeNode, L extend
      * `target` with the given slot name. When this graph is embedded
      * as a node in a parent, the parent's incoming channel whose
      * destination slot carries that name is matched against this port.
-     *
-     * Pushed onto _links directly: the withLinks() shape sniffing
-     * relies on the isOlink guard, which requires BOTH endpoints to be
-     * nodes and therefore rejects dangling port channels.
      */
     public withInputPort(target: N, slot: string | number): this {
         const channel = this._createChannel(null, target, slot, false, undefined);
@@ -102,9 +98,6 @@ export class RuntimeGraphBuilder<N extends IRuntimeNode = IRuntimeNode, L extend
      * `source` with the given slot name. When this graph is embedded
      * as a node, the parent's outgoing channel with that slot name
      * pulls payloads from this port.
-     *
-     * Pushed onto _links directly for the same isOlink-guard reason as
-     * withInputPort.
      */
     public withOutputPort(source: N, slot: string | number): this {
         const channel = this._createChannel(source, null, slot, false, undefined);
@@ -162,6 +155,9 @@ export class RuntimeGraphBuilder<N extends IRuntimeNode = IRuntimeNode, L extend
         // RuntimeGraph does not accept graph-as-node onsc/opsc through
         // its constructor (they are not part of its embedding contract;
         // dangling port channels carry the slot semantics instead).
-        return new RuntimeGraph<N, L>(nodes, links, this._mode, inputs, outputs, hiddens, position, this._enabled);
+        if (position !== undefined) {
+            throw new TypeError("RuntimeGraph has no pose. Use a spatial graph for withNodePosition().");
+        }
+        return new RuntimeGraph<N, L>(nodes, links, this._mode, inputs, outputs, hiddens, this._enabled);
     }
 }

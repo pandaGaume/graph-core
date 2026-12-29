@@ -4,7 +4,34 @@ All notable changes to this package will be documented in this file.
 
 The format is based on Keep a Changelog and this project follows Semantic Versioning.
 
-## [Unreleased]
+## [0.5.0] (unreleased)
+
+See the [migration guide](README.md#migration-to-050) before updating constructors and custom links.
+
+### Added
+
+- Both entry points export `GraphClass`, `GraphLink` and `GraphAtt` for navigating schema declarations with `atts()`, `nsc()` and `psc()`.
+- Classes accept direct bases in `extends`, links accept `minOut`, `maxOut`, `minIn` and `maxIn`, and attributes accept `required`. All six fields are optional.
+- Both entry points export `isA`, `checkSchema` and `checkInstance` for explicit inheritance, endpoint and constraint checks. Declaration lists remain local.
+- `GraphNode` and `GraphOLink` accept an optional definition as their third constructor argument. Clones share the original `class` reference. Serialized values are unchanged.
+- `RuntimeNode` and `Channel` accept an optional definition as their fourth and eighth argument respectively. Registered factories can now restore the shared definition before loading saved values.
+
+### Changed
+
+- `IOlink` extends `INode`. A link passes both type guards, even with an open end. Check `isOlink` first when dispatching by kind. Custom nodes now need `add` and `remove` to pass `isNode`.
+- Use `SpatialGraphNode` for the optional local pose previously held by `GraphNode`. It preserves the serialized keys `position`, `orientation` and `scale`. `RuntimeNode` still extends `GraphNode` directly.
+- The constructors of `RuntimeNode` and `RuntimeGraph` no longer take a position. Pass `enabled` as the third and seventh argument respectively.
+
+### Fixed
+
+- `RuntimeGraph` now infers its inputs and outputs from its own channels, so unrelated connections cannot hide positional ports.
+- `Graph.clone()` and `RuntimeGraph.clone()` preserve the current input, output and hidden partitions in their original order.
+- Subgraph loading keeps semantic links on their endpoints and skips unresolved explicit link types. Legacy untyped connections remain channels.
+- Disposing a link opens the incident ends of neighboring links without disposing them. Replacing a link preserves references from outside the builder.
+
+### Removed
+
+- Removed `IFrameVersions`, `hasFrameVersions`, both version counters, `touchPose()` and `onFrameChanged()`. Geometry consumers now manage their transform caches from pose values and the parent chain.
 
 ## [0.4.0] - 2026-12-09
 

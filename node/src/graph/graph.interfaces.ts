@@ -3,6 +3,7 @@ import { isCartesian3 } from "@spacexr/geometry/cartesian3";
 import type { ICartesian3, IQuaternion } from "@spacexr/geometry";
 import { IDisposable, Nullable } from "../types.js";
 import type { IHasMetadata } from "./graph.metadata.js";
+import type { IAtt, IClass, ILink } from "./graph.schema.interfaces.js";
 
 export type { IDisposable };
 
@@ -130,9 +131,8 @@ export interface IHasPosition {
  * orientation and scale, each one optional. It is the `IPose` of
  * `@spacexr/geometry`, so a node goes to its `pose` functions as it is.
  *
- * Matrices and the transform tree are NOT here. A geometry layer reads the
- * three fields (and the `Child` relation, for a hierarchy) and computes them
- * outside the graph; `IFrameVersions` tells it when to compute them again.
+ * Geometry consumers compute and cache transforms from the current values
+ * and the parent chain defined by Child links.
  */
 export interface IHasPose extends IHasPosition {
     /** Local rotation, a unit quaternion. `undefined` = no rotation. */
@@ -142,72 +142,45 @@ export interface IHasPose extends IHasPosition {
 }
 
 /**
- * The extension point for whatever derives state from a pose (a matrix
- * cache, a spatial index, a renderer): two counters, compared with the value
- * remembered at the last computation. Nothing is called back and nothing is
- * allocated.
- */
-export interface IFrameVersions {
-    /**
-     * Grows each time the item's OWN pose changes: `position`, `orientation`
-     * or `scale` reassigned, deserialized, or `touchPose()` called. What is
-     * computed from the local pose alone is stale when this value moved.
-     */
-    readonly poseVersion: number;
-    /**
-     * Grows each time the item's frame in the world may have changed: its own
-     * pose, its parent relation, or the frame of any ancestor. What is
-     * computed along the parent chain is stale when this value moved.
-     */
-    readonly frameVersion: number;
-    /**
-     * Declares a change the item cannot see: a position, an orientation or a
-     * scale mutated in place. Bumps both counters, and `frameVersion` on
-     * every descendant.
-     */
-    touchPose(): void;
-}
-
-/**
- * Type guard for IFrameVersions.
- */
-export function hasFrameVersions(obj: unknown): obj is IFrameVersions {
-    if (typeof obj !== "object" || obj === null) {
-        return false;
-    }
-    const candidate = obj as Partial<IFrameVersions>;
-    return typeof candidate.poseVersion === "number" && typeof candidate.frameVersion === "number" && typeof candidate.touchPose === "function";
-}
-
-/**
  * Type guard for IHasPosition: true when a position is actually set.
  */
 export function hasPosition(obj: unknown): obj is IHasPosition & { position: ICartesian3 } {
     return typeof obj === "object" && obj !== null && isCartesian3((obj as IHasPosition).position);
 }
 
-/**
- * A graph node. Extends `IHasPose`: every field of the pose is optional, so
- * a non-spatial node carries nothing.
- */
-export interface INode<B = unknown> extends IGraphItem<B>, IHasPose {
+/** A node participates in the graph independently of its position in space. */
+export interface INode<B = unknown> extends IGraphItem<B> {
+    readonly class?: IClass;
     onsc<L extends IOlink>(filter?: (link: IOlink) => boolean): Array<L>;
     opsc<L extends IOlink>(filter?: (link: IOlink) => boolean): Array<L>;
     add<L extends IOlink>(...links: Array<L>): void;
     remove<L extends IOlink>(...links: Array<L>): void;
 }
 
+/** A node with an optional local position, orientation and scale. */
+export interface ISpatialNode<B = unknown> extends INode<B>, IHasPose {}
+
 // we define the INodeSet and ILinkSet interfaces to be able to use them to group nodes and links
 // this is particularly useful when we want to perform operations on a group such Layers in Neural Networks
 // or attach specific properties to a group of nodes or links.
 export interface INodeSet<N extends INode> extends Array<N> {}
 
-export interface IOlink<B = unknown> extends IGraphItem<B> {
+export interface IOlink<B = unknown> extends INode<B> {
+    readonly class?: ILink;
     oini: Nullable<INode>;
     ofin: Nullable<INode>;
 }
 
 export interface ILinkSet<L extends IOlink> extends Array<L> {}
+
+//
+export interface IProperty<T = unknown> extends INode {
+    att: IAtt;
+    owner: INode;
+    value: T;
+}
+
+export interface IPropertySet<P extends IProperty> extends Array<P> {}
 
 export interface IGraph<N extends INode, L extends IOlink> extends INode {
     nodes: INodeSet<N>;
@@ -225,18 +198,20 @@ export function isNode<N extends INode>(obj: unknown): obj is N {
         return false;
     }
     const candidate = obj as Partial<INode>;
-    return (candidate.position === undefined || isCartesian3(candidate.position)) && typeof candidate.onsc === "function" && typeof candidate.opsc === "function";
+    return typeof candidate.onsc === "function" && typeof candidate.opsc === "function"
+        && typeof candidate.add === "function" && typeof candidate.remove === "function";
 }
 
 /**
  * Type guard for IOlink
  */
 export function isOlink<L extends IOlink>(obj: unknown): obj is L {
-    if (typeof obj !== "object" || obj === null) {
+    if (!isNode(obj)) {
         return false;
     }
     const candidate = obj as Partial<IOlink>;
-    return isNode(candidate.oini) && isNode(candidate.ofin);
+    return (candidate.oini === null || isNode(candidate.oini))
+        && (candidate.ofin === null || isNode(candidate.ofin));
 }
 
 /**

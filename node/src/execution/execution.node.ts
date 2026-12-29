@@ -1,6 +1,6 @@
-import type { ICartesian3 } from "../graph/graph.interfaces.js";
 import { cloneable, IOlink } from "../graph/graph.interfaces.js";
 import { GraphNode } from "../graph/graph.node.js";
+import type { IClass } from "../graph/graph.schema.interfaces.js";
 import { Nullable } from "../types.js";
 import { CONTROL_PORT_ENABLE, CONTROL_PORT_ENABLED, ENABLE_INPUT_PORT, ENABLED_OUTPUT_PORT, isControlSlot, publishControlOutput } from "./control-ports.js";
 import { IChannel, IDeclaresControlPorts, IPortDescriptor, IRuntimeNode, ISession, inSlotOf } from "./execution.interfaces.js";
@@ -56,8 +56,8 @@ export class RuntimeNode<B = unknown> extends GraphNode<B> implements IRuntimeNo
     private _inBySlot?: Map<string | number, IChannel[]>;
     private _outBySlot?: Map<string | number, IChannel[]>;
 
-    public constructor(onsc: Nullable<IOlink[]> = null, opsc: Nullable<IOlink[]> = null, position?: ICartesian3, enabled: boolean = true) {
-        super(onsc, opsc, position);
+    public constructor(onsc: Nullable<IOlink[]> = null, opsc: Nullable<IOlink[]> = null, enabled: boolean = true, definition?: IClass) {
+        super(onsc, opsc, definition);
         this.enabled = enabled;
     }
 

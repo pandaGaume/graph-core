@@ -49,7 +49,7 @@ describe("model boundary", () => {
 
     test("the model entry exposes the model and none of the runtime", () => {
         const names = Object.keys(model);
-        for (const name of ["GraphItem", "GraphNode", "GraphOLink", "Graph", "Child", "GraphBuilder", "GraphNodeBuilder", "Observable", "cloneable", "isCartesian3", "hasPosition"]) {
+        for (const name of ["GraphItem", "GraphNode", "SpatialGraphNode", "GraphOLink", "GraphClass", "GraphLink", "GraphAtt", "Graph", "Child", "GraphBuilder", "GraphNodeBuilder", "Observable", "cloneable", "isCartesian3", "hasPosition"]) {
             expect(names).toContain(name);
         }
         for (const name of ["RuntimeNode", "RuntimeGraph", "Channel", "Session", "Scheduler", "NodeRegistry", "LinkRegistry", "materializeSubGraphInto"]) {
