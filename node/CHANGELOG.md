@@ -4,7 +4,9 @@ All notable changes to this package will be documented in this file.
 
 The format is based on Keep a Changelog and this project follows Semantic Versioning.
 
-## [Unreleased]
+## [0.5.0] (unreleased)
+
+See the [migration guide](README.md#migration-to-050) before updating constructors and custom links.
 
 ### Added
 
@@ -16,6 +18,7 @@ The format is based on Keep a Changelog and this project follows Semantic Versio
 
 ### Changed
 
+- `IOlink` extends `INode`. A link passes both type guards, even with an open end. Check `isOlink` first when dispatching by kind. Custom nodes now need `add` and `remove` to pass `isNode`.
 - Use `SpatialGraphNode` for the optional local pose previously held by `GraphNode`. It preserves the serialized keys `position`, `orientation` and `scale`. `RuntimeNode` still extends `GraphNode` directly.
 - The constructors of `RuntimeNode` and `RuntimeGraph` no longer take a position. Pass `enabled` as the third and seventh argument respectively.
 

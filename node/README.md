@@ -10,6 +10,22 @@ npm install @cyanmycelium/graph-core
 
 The package ships ES modules and CommonJS, and requires Node.js 20.11 or later when used directly in Node.js. Both formats expose the same two entry points; a process should load one format only, since each format has its own copy of the classes. It uses TypeScript legacy decorators (`@cloneable`): a project that declares its own `@cloneable` fields needs `experimentalDecorators` in its `tsconfig.json`.
 
+## Migration to 0.5.0
+
+When moving from 0.4.x, check constructor calls in factories and `super(...)` calls in subclasses first. A JavaScript caller passing a position to `GraphNode` would silently store it as the schema definition.
+
+| 0.4.x | 0.5.0 |
+|---|---|
+| `new GraphNode(a, b)` | Unchanged for a logical node. The optional third argument now takes an `IClass`. |
+| `new GraphNode(a, b, position)` | `new SpatialGraphNode(a, b, position)` |
+| `new RuntimeNode(a, b, undefined, false)` | `new RuntimeNode(a, b, false)` |
+| `new RuntimeGraph(nodes, links, mode, inputs, outputs, hiddens, undefined, false)` | `new RuntimeGraph(nodes, links, mode, inputs, outputs, hiddens, false)` |
+
+1. **Move pose access to spatial nodes.** Use `ISpatialNode` where code reads a pose. `INode` no longer extends `IHasPose`. `Graph` stays spatial. Remove `withNodePosition()` from runtime graph builders or `build()` will throw. `new GraphNodeBuilder().withPosition(p).build()` returns an `INode` backed by a `SpatialGraphNode`. Use `hasPosition` to check for a populated position.
+2. **Update transform caches.** Remove `IFrameVersions`, `hasFrameVersions`, `poseVersion`, `frameVersion`, `touchPose()` and overrides of `onFrameChanged()`. In the geometry layer, check pose components and the parent chain so in-place edits and reparenting invalidate derived transforms.
+3. **Check links before nodes.** An `IOlink` now passes both `isOlink` and `isNode`. Either end may be `null`. Custom links can extend `GraphOLink` to inherit `onsc()`, `opsc()`, `add()` and `remove()`. Use the accessors in subclasses because `_onsc` and `_opsc` can be undefined. For data flow, use the channels in `RuntimeGraph.links`. Adjacency also includes descriptive relations.
+4. **Keep the document format.** Load a saved pose into a spatial instance to preserve `position`, `orientation` and `scale`. If you use schema definitions, [reuse them in factories](#restoring-definitions-from-a-document). Clones share `class` and documents omit it. Run [schema and instance checks](#inheritance-and-validation) explicitly after declaration and wiring.
+
 ## What is in the package
 
 | module | what it holds |
@@ -40,7 +56,7 @@ A self-loop occurs once in each of `onsc()` and `opsc()`. Moving one end leaves 
 
 `Graph.clone()` and `RuntimeGraph.clone()` copy each object in `nodes` and `links` once, then reconnect their links by object identity. This preserves cycles and links used as endpoints. Open ends and references outside the copied graph become `null`. The clones map the current `inputs`, `outputs` and `hiddens` to the copied nodes, preserving order, overlaps and empty lists.
 
-Use `SpatialGraphNode(onsc, opsc, position)` for a local pose. `GraphNodeBuilder.withPosition(p)` selects this class. The concrete `Graph` retains its optional position.
+Use `new SpatialGraphNode(onsc, opsc, position)` for a local pose. Calling `withPosition(p)` on a `GraphNodeBuilder` selects this class. The concrete `Graph` retains its optional position.
 
 ```ts
 import { GraphNode, SpatialGraphNode } from "@cyanmycelium/graph-core/graph";
@@ -119,6 +135,8 @@ checkInstance(panel); // Inner.minOut is 1, found 0
 new GraphOLink(panel, new GraphNode(null, null, temperatureClass), inner);
 checkInstance(panel); // []
 ```
+
+The example uses `Object.assign` to supply a value for validation. To preserve `thickness` when cloning or saving a panel, declare it as a `@cloneable` field on the instance class. Setting `required` alone does not persist the value.
 
 Both checks return a list of problems. Run them explicitly after defining the schema and after wiring instances. Construction, loading and execution do not invoke them.
 
