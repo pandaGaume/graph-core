@@ -4,7 +4,15 @@ All notable changes to this package will be documented in this file.
 
 The format is based on Keep a Changelog and this project follows Semantic Versioning.
 
-## [0.5.0] (unreleased)
+## [0.6.0] - 2026-12-31
+
+### Added
+
+- `GraphAtt.qualifiedName` computes `owner:name` from the declaration metadata. On classes and links, `checkSchema` accepts homonyms with distinct qualified names and counts a shared declaration once across inheritance paths.
+- `checkInstance` accepts an optional declaration-to-key map for validating generated fields during graph compilation.
+- Specialized links must keep or narrow both endpoints of every link base. A compatible instance counts once towards each ancestor's incoming and outgoing bounds at the respective endpoints.
+
+## [0.5.0] - 2026-12-29
 
 See the [migration guide](README.md#migration-to-050) before updating constructors and custom links.
 
@@ -13,9 +21,6 @@ See the [migration guide](README.md#migration-to-050) before updating constructo
 - Both entry points export `GraphClass`, `GraphLink` and `GraphAtt` for navigating schema declarations with `atts()`, `nsc()` and `psc()`.
 - Classes accept direct bases in `extends`, links accept `minOut`, `maxOut`, `minIn` and `maxIn`, and attributes accept `required`. All six fields are optional.
 - Both entry points export `isA`, `checkSchema` and `checkInstance` for explicit inheritance, endpoint and constraint checks. Declaration lists remain local.
-- `GraphAtt.qualifiedName` computes `owner:name` from the declaration metadata. On classes and links, `checkSchema` accepts homonyms with distinct qualified names and counts a shared declaration once across inheritance paths.
-- `checkInstance` accepts an optional declaration-to-key map for validating generated fields during graph compilation.
-- Specialized links must keep or narrow both endpoints of every link base. A compatible instance counts once towards each ancestor's incoming and outgoing bounds at the respective endpoints.
 - `GraphNode` and `GraphOLink` accept an optional definition as their third constructor argument. Clones share the original `class` reference. Serialized values are unchanged.
 - `RuntimeNode` and `Channel` accept an optional definition as their fourth and eighth argument respectively. Registered factories can now restore the shared definition before loading saved values.
 
