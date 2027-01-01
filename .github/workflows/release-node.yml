@@ -1,7 +1,9 @@
 name: release-node
 
-# Publishes @cyanmycelium/graph-core to npm when a `node-v*` tag is pushed,
-# with npm trusted publishing (OIDC) and provenance: no npm token is stored.
+# Publishes the packages of the node workspace (@cyanmycelium/graph-core, graph-runtime and
+# graph-node-authoring) to npm when a `node-v*` tag is pushed, with npm trusted publishing (OIDC)
+# and provenance: no npm token is stored. Each package needs its own trusted publisher on npmjs.com.
+# The tag names the version of graph-core; a package whose version is already on npm is skipped.
 on:
     push:
         tags: ["node-v*"]
@@ -35,7 +37,7 @@ jobs:
 
             - name: Verify that the tag matches the package version
               run: |
-                  version="$(node -p "require('./package.json').version")"
+                  version="$(node -p "require('./packages/graph-core/package.json').version")"
                   if [ "${GITHUB_REF_NAME}" != "node-v${version}" ]; then
                     echo "Tag ${GITHUB_REF_NAME} does not match package version node-v${version}." >&2
                     exit 1
@@ -43,8 +45,21 @@ jobs:
 
             - run: npm ci
             - run: npm run check
-            # prepublishOnly would run the check a second time.
-            - run: npm publish --access public --provenance --ignore-scripts
+            # prepublishOnly would run the check a second time. In dependency order.
+            - name: Publish the packages whose version is not on npm yet
+              run: |
+                  for workspace in packages/graph-core packages/graph-runtime packages/graph-node-authoring; do
+                    name="$(node -p "require('./${workspace}/package.json').name")"
+                    version="$(node -p "require('./${workspace}/package.json').version")"
+                    private="$(node -p "require('./${workspace}/package.json').private === true")"
+                    if [ "${private}" = "true" ]; then
+                      echo "${name} is private; not published."
+                    elif npm view "${name}@${version}" version > /dev/null 2>&1; then
+                      echo "${name}@${version} is already on npm; nothing to publish."
+                    else
+                      npm publish --workspace "${name}" --access public --provenance --ignore-scripts
+                    fi
+                  done
 
             - name: Dump npm debug log on failure
               if: failure()

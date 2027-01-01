@@ -1,91 +1,24 @@
 {
-    "name": "@cyanmycelium/graph-core",
-    "version": "0.6.0",
-    "description": "Graph model and execution runtime: nodes, links, channels, sessions, scheduling and sub-graph materialization.",
-    "type": "module",
+    "name": "@cyanmycelium/graph-workspace",
+    "version": "0.0.0",
+    "private": true,
+    "description": "npm workspace for the CyanMycelium graph: the model, the execution runtime and what a node declares for the studio.",
     "license": "Apache-2.0",
     "author": "Guillaume Pelletier (CyanMycelium)",
-    "repository": {
-        "type": "git",
-        "url": "git+https://github.com/pandaGaume/graph-core.git",
-        "directory": "node"
-    },
-    "homepage": "https://github.com/pandaGaume/graph-core#readme",
-    "bugs": {
-        "url": "https://github.com/pandaGaume/graph-core/issues"
-    },
-    "keywords": [
-        "graph",
-        "dataflow",
-        "runtime",
-        "scheduler",
-        "nodes",
-        "cyanmycelium"
-    ],
+    "type": "module",
     "engines": {
         "node": ">=20.11.0"
     },
-    "files": [
-        "dist",
-        "src",
-        "LICENSE",
-        "README.md",
-        "CHANGELOG.md"
+    "workspaces": [
+        "packages/graph-core",
+        "packages/graph-runtime",
+        "packages/graph-node-authoring"
     ],
-    "main": "./dist/index.cjs",
-    "module": "./dist/index.js",
-    "types": "./dist/index.d.ts",
-    "typesVersions": {
-        "*": {
-            "graph": [
-                "./dist/graph.d.ts"
-            ]
-        }
-    },
-    "exports": {
-        ".": {
-            "import": {
-                "types": "./dist/index.d.ts",
-                "default": "./dist/index.js"
-            },
-            "require": {
-                "types": "./dist/index.d.cts",
-                "default": "./dist/index.cjs"
-            }
-        },
-        "./graph": {
-            "import": {
-                "types": "./dist/graph.d.ts",
-                "default": "./dist/graph.js"
-            },
-            "require": {
-                "types": "./dist/graph.d.cts",
-                "default": "./dist/graph.cjs"
-            }
-        },
-        "./package.json": "./package.json"
-    },
-    "publishConfig": {
-        "access": "public"
-    },
     "scripts": {
-        "build": "npm run clean && tsup",
-        "clean": "rimraf dist coverage",
-        "typecheck": "tsc -p tsconfig.json --noEmit",
-        "test": "vitest run --coverage.enabled=false",
-        "test:watch": "vitest",
-        "check": "npm run typecheck && npm run test && npm run build",
-        "prepublishOnly": "npm run check"
-    },
-    "dependencies": {
-        "@spacexr/geometry": "^0.1.0",
-        "reflect-metadata": "^0.2.2"
-    },
-    "devDependencies": {
-        "@types/node": "^20.11.0",
-        "rimraf": "~6.0.1",
-        "tsup": "^8.5.1",
-        "typescript": "^5.4.0",
-        "vitest": "4.1.11"
+        "build": "npm run build --workspaces --if-present",
+        "clean": "npm run clean --workspaces --if-present",
+        "typecheck": "npm run typecheck --workspaces --if-present",
+        "test": "npm run test --workspaces --if-present",
+        "check": "npm run typecheck && npm run test && npm run build"
     }
 }
