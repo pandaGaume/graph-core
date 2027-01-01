@@ -4,9 +4,9 @@ A graph model, its execution runtime, and what a node declares for the studio. N
 
 | folder | content | state |
 |---|---|---|
-| [`node/packages/graph-core`](node/packages/graph-core) | [`@cyanmycelium/graph-core`](node/packages/graph-core/README.md): the model | published on npm up to 0.6.0 (model and runtime); 0.7.0 not published |
-| [`node/packages/graph-runtime`](node/packages/graph-runtime) | [`@cyanmycelium/graph-runtime`](node/packages/graph-runtime/README.md): the execution runtime | 0.7.0 not published |
-| [`node/packages/graph-node-authoring`](node/packages/graph-node-authoring) | [`@cyanmycelium/graph-node-authoring`](node/packages/graph-node-authoring/README.md): editor declarations, units, link ontology | 0.7.0 not published |
+| [`node/packages/graph-core`](node/packages/graph-core) | [`@cyanmycelium/graph-core`](node/packages/graph-core/README.md): the model | 0.7.1 on npm (the model alone since 0.7.0; model and runtime up to 0.6.0) |
+| [`node/packages/graph-runtime`](node/packages/graph-runtime) | [`@cyanmycelium/graph-runtime`](node/packages/graph-runtime/README.md): the execution runtime | 0.7.1 on npm |
+| [`node/packages/graph-node-authoring`](node/packages/graph-node-authoring) | [`@cyanmycelium/graph-node-authoring`](node/packages/graph-node-authoring/README.md): editor declarations, units, link ontology | 0.7.1 on npm |
 | `c/` | the C and C++ implementation of the same model | not started |
 
 `node/` is an npm workspace: `npm install` then `npm run check` there type-checks, tests and builds the three packages in dependency order. The runtime depends on the model, and authoring on both; the model depends on neither.

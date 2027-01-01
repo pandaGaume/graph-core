@@ -1,6 +1,6 @@
 {
     "name": "@cyanmycelium/graph-core",
-    "version": "0.7.0",
+    "version": "0.7.1",
     "description": "Graph model: items, nodes, links, the Child hierarchy, classes, links and attributes of a schema, builders and serialization.",
     "type": "module",
     "license": "Apache-2.0",

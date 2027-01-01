@@ -4,7 +4,11 @@ All notable changes to this package will be documented in this file.
 
 The format is based on Keep a Changelog and this project follows Semantic Versioning.
 
-## [0.7.0] - unreleased
+## [0.7.1] - 2027-01-01
+
+No change of code. Published by the release workflow, so that the trusted publishers of the three packages are used.
+
+## [0.7.0] - 2027-01-01
 
 The first published version. It takes the version of `@cyanmycelium/graph-core` and `@cyanmycelium/graph-runtime`.
 

@@ -1,6 +1,6 @@
 {
     "name": "@cyanmycelium/graph-node-authoring",
-    "version": "0.7.0",
+    "version": "0.7.1",
     "description": "What a graph node declares for the studio: editable and viewable properties with their units, the calculation selector, and the link ontology.",
     "type": "module",
     "license": "Apache-2.0",

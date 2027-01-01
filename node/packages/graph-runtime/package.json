@@ -1,6 +1,6 @@
 {
     "name": "@cyanmycelium/graph-runtime",
-    "version": "0.7.0",
+    "version": "0.7.1",
     "description": "Execution runtime of the CyanMycelium graph: runtime nodes, channels, sessions, scheduling, registries, plugins, calculation nodes and sub-graph materialization.",
     "type": "module",
     "license": "Apache-2.0",
